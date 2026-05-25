@@ -501,10 +501,10 @@ export default function App() {
 
       {/* URL Input */}
       <div className="border-b border-zinc-800 bg-zinc-900/40">
-        <details open={showUrlPanel || !isReady || status === "capturing"} onToggle={(e) => setShowUrlPanel(e.currentTarget.open)} className="max-w-[90rem] mx-auto px-4 py-3">
+        <details open={showUrlPanel || !isReady} onToggle={(e) => setShowUrlPanel(e.currentTarget.open)} className="max-w-[90rem] mx-auto px-4 py-3">
           <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold uppercase tracking-wide text-zinc-500 transition hover:text-zinc-200 [&::-webkit-details-marker]:hidden">
             <span>{isReady ? `${captures.length} URL${captures.length === 1 ? "" : "s"} loaded` : "Add URL"}</span>
-            <span className="normal-case text-zinc-600">{showUrlPanel || !isReady || status === "capturing" ? "Collapse" : "Edit URLs"}</span>
+            <span className="normal-case text-zinc-600">{showUrlPanel || !isReady ? "Collapse" : "Edit URLs"}</span>
           </summary>
         <div className="space-y-2 pt-3">
           <div className="flex gap-2">
