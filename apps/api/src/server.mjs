@@ -15,11 +15,13 @@ import { randomUUID } from "node:crypto";
 
 const PORT = process.env.PORT || 3000;
 const SCRAPER_URL = process.env.SCRAPER_URL || "http://localhost:8080";
+// Comma-separated allow-list; "*" allows all. Localhost included for local dev.
 const WEB_ORIGIN = process.env.WEB_ORIGIN || "*";
+const ORIGINS = WEB_ORIGIN === "*" ? "*" : WEB_ORIGIN.split(",").map((o) => o.trim());
 const JOB_TTL_MS = 10 * 60 * 1000;
 
 const app = express();
-app.use(cors({ origin: WEB_ORIGIN }));
+app.use(cors({ origin: ORIGINS }));
 app.use(express.json({ limit: "16kb" }));
 
 /** @type {Map<string, {status:string, result?:object, error?:string}>} */

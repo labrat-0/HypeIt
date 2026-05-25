@@ -5,11 +5,27 @@ import { createStudio, renderMockup, exportPng, PLATFORMS, type PlatformKey } fr
 
 type Status = "idle" | "capturing" | "ready" | "error";
 
-// Two gradient stops from the scraped palette (first + a contrasting later one).
+function rgbParts(c: string): [number, number, number] {
+  if (c.startsWith("#")) {
+    const h = c.slice(1);
+    const n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h.slice(0, 6), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  const m = c.match(/\d+/g);
+  return m && m.length >= 3 ? [+m[0], +m[1], +m[2]] : [39, 39, 42];
+}
+const luma = ([r, g, b]: [number, number, number]) => (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+const toRgb = ([r, g, b]: number[]) => `rgb(${r | 0}, ${g | 0}, ${b | 0})`;
+const scale = (p: [number, number, number], f: number) => p.map((v) => Math.max(0, Math.min(255, v * f))) as unknown as number[];
+
+// Brand-matching gradient: dominant color -> a darkened variant of itself.
+// Always contrasty (fixes washed-out light palettes), reads as intentional.
 function pickColors(palette: string[]): [string, string] {
-  if (palette.length >= 2) return [palette[0], palette[palette.length - 1]];
-  if (palette.length === 1) return [palette[0], palette[0]];
-  return ["#27272a", "#09090b"];
+  const base = rgbParts(palette[0] ?? "#27272a");
+  // Light brands: lift slightly then drop to a deep shade for depth.
+  const top = luma(base) > 0.7 ? toRgb(scale(base, 0.85)) : palette[0] ?? "#27272a";
+  const bottom = toRgb(scale(base, luma(base) > 0.5 ? 0.35 : 0.45));
+  return [top, bottom];
 }
 
 export default function App() {
