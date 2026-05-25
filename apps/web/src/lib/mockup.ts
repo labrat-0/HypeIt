@@ -34,9 +34,9 @@ export type TitleFont = keyof typeof TITLE_FONTS;
 // Normalized (0..1) crop region for the isolator.
 export interface Crop { x: number; y: number; w: number; h: number; }
 
-export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass";
+export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass" | "dots";
 export type AnimationEffect = "float" | "pop" | "spotlight" | "drift" | "pulse" | "slide";
-export type BgMotion = "none" | "aurora" | "sparkle" | "orbit" | "sweep" | "grain";
+export type BgMotion = "none" | "aurora" | "sparkle" | "orbit" | "sweep" | "grain" | "starfield" | "confetti" | "bokeh" | "colorcycle" | "dotdrift";
 export type HypeLayerKind = "headline" | "cta" | "emoji" | "arrow" | "badge" | "price";
 
 export interface HypeLayer {
@@ -408,6 +408,15 @@ function drawBackgroundEffect(canvas: Canvas, style: BgStyle, accent: string, W:
       canvas.add(new Rect({ left: 0, top: y, width: W, height: 1, fill: "rgba(255,255,255,0.06)", selectable: false, evented: false }));
     }
   }
+  if (style === "dots") {
+    // Dot-matrix backdrop — dev/technical aesthetic over the gradient fill.
+    const step = Math.round(Math.min(W, H) / 22);
+    for (let y = step; y < H; y += step) {
+      for (let x = step; x < W; x += step) {
+        canvas.add(new Circle({ left: x, top: y, radius: Math.max(1.5, step * 0.06), fill: "rgba(255,255,255,0.10)", selectable: false, evented: false }));
+      }
+    }
+  }
   if (style === "burst") {
     for (let i = 0; i < 18; i++) {
       const a = (Math.PI * 2 * i) / 18;
@@ -777,9 +786,25 @@ function easeOutBack(t: number) {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
-function drawMotionBackground(ctx: CanvasRenderingContext2D, motion: BgMotion, t: number, w: number, h: number, intensity: number) {
+// Parse #rrggbb / rgb()/rgba() into an [r,g,b] triplet for tinting effects with
+// the brand palette. Falls back when the color is missing or unparseable.
+function toRGB(color: string | undefined, fallback: [number, number, number]): [number, number, number] {
+  if (!color) return fallback;
+  const h = color.replace("#", "");
+  if (/^[0-9a-f]{6}$/i.test(h)) return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  const m = color.match(/rgba?\(([^)]+)\)/i);
+  if (m) { const p = m[1].split(",").map((n) => parseFloat(n)); return [p[0], p[1], p[2]]; }
+  return fallback;
+}
+
+// Animated backdrop overlay, drawn each frame. Used by both the live studio
+// preview and the GIF export so the two always match. `colors` are the brand
+// gradient stops — newer effects tint with them so motion reads on-brand.
+export function drawMotionBackground(ctx: CanvasRenderingContext2D, motion: BgMotion, t: number, w: number, h: number, intensity: number, colors: [string, string] = ["#22d3ee", "#a855f7"]) {
   const a = Math.max(0, Math.min(1, intensity));
   if (motion === "none" || a <= 0) return;
+  const c0 = toRGB(colors[0], [34, 211, 238]);
+  const c1 = toRGB(colors[1], [168, 85, 247]);
   ctx.save();
   ctx.globalCompositeOperation = "screen";
 
@@ -830,13 +855,87 @@ function drawMotionBackground(ctx: CanvasRenderingContext2D, motion: BgMotion, t
         ctx.fillRect(x, y, 4, 4);
       }
     }
+  } else if (motion === "starfield") {
+    // Twinkling, slow-drifting colored stars — launch-night vibe.
+    for (let i = 0; i < 48; i++) {
+      const sx = Math.sin(i * 12.989) * 43758.5453;
+      const sy = Math.sin(i * 78.233) * 12543.123;
+      const fx = sx - Math.floor(sx);
+      const fy = sy - Math.floor(sy);
+      const x = ((fx * w + t * w * 0.04 * (1 + (i % 3))) % (w + 30)) - 15;
+      const y = fy * h;
+      const twinkle = 0.2 + Math.abs(Math.sin(t * Math.PI * 2 * (1 + (i % 4) * 0.3) + i)) * 0.8;
+      const [r, g, b] = i % 3 === 0 ? c0 : i % 3 === 1 ? c1 : [255, 255, 255];
+      ctx.fillStyle = `rgba(${r},${g},${b},${twinkle * a})`;
+      ctx.beginPath();
+      ctx.arc(x, y, 0.7 + (i % 4) * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (motion === "confetti") {
+    // Falling, tumbling colored confetti — "we launched" energy. Drawn opaque so
+    // the colors read true rather than washing out under the screen blend.
+    ctx.globalCompositeOperation = "source-over";
+    const palette: [number, number, number][] = [c0, c1, [255, 255, 255], [244, 114, 182]];
+    for (let i = 0; i < 36; i++) {
+      const s = Math.sin(i * 91.7) * 9999;
+      const fx = s - Math.floor(s);
+      const speed = 0.4 + (i % 5) * 0.12;
+      const y = ((t * speed + i / 36) % 1.1) * (h + 40) - 20;
+      const x = fx * w + Math.sin(t * Math.PI * 2 + i) * 18;
+      const [r, g, b] = palette[i % palette.length];
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(t * Math.PI * 2 * (1 + (i % 3)) + i);
+      ctx.fillStyle = `rgba(${r},${g},${b},${0.85 * a})`;
+      ctx.fillRect(-3, -5, 6, 10);
+      ctx.restore();
+    }
+  } else if (motion === "bokeh") {
+    // Soft colored orbs drifting upward — premium, calm-but-alive.
+    for (let i = 0; i < 9; i++) {
+      const s = Math.sin(i * 33.7) * 7777;
+      const fx = s - Math.floor(s);
+      const rise = (t * (0.15 + (i % 3) * 0.08) + i / 9) % 1.2;
+      const y = h - rise * (h + 120) + 60;
+      const x = fx * w + Math.sin(t * Math.PI * 2 + i * 1.3) * w * 0.04;
+      const rad = Math.max(w, h) * (0.05 + (i % 4) * 0.03);
+      const [r, g, b] = i % 2 ? c0 : c1;
+      const grd = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      grd.addColorStop(0, `rgba(${r},${g},${b},${0.22 * a})`);
+      grd.addColorStop(0.7, `rgba(${r},${g},${b},${0.06 * a})`);
+      grd.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (motion === "colorcycle") {
+    // Hue-rotating gradient wash over the backdrop — cheap, very eye-catching.
+    const hue = (t * 360) % 360;
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, `hsla(${hue},85%,55%,${0.16 * a})`);
+    g.addColorStop(1, `hsla(${(hue + 90) % 360},85%,55%,${0.16 * a})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  } else if (motion === "dotdrift") {
+    // Panning dot-matrix — dev/technical aesthetic, tinted with the brand color.
+    const step = Math.max(22, Math.round(Math.min(w, h) / 16));
+    const off = (t * step) % step;
+    ctx.fillStyle = `rgba(${c0[0]},${c0[1]},${c0[2]},${0.5 * a})`;
+    for (let y = -step + off; y < h + step; y += step) {
+      for (let x = -step + off; x < w + step; x += step) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   ctx.restore();
 }
 
 /** Export a lightweight animated GIF from the final composed canvas. */
-export async function exportGif(canvas: Canvas, filename: string, effect: AnimationEffect, motion: BgMotion = "none", motionIntensity = 0.6): Promise<void> {
+export async function exportGif(canvas: Canvas, filename: string, effect: AnimationEffect, motion: BgMotion = "none", motionIntensity = 0.6, colors: [string, string] = ["#22d3ee", "#a855f7"]): Promise<void> {
   const source = await loadBitmap(canvas.toDataURL({ format: "png", multiplier: 1 }));
   const maxW = 720;
   const scale = Math.min(1, maxW / source.width);
@@ -893,7 +992,7 @@ export async function exportGif(canvas: Canvas, filename: string, effect: Animat
       ctx.drawImage(source, 0, 0, w, h);
     }
     ctx.restore();
-    drawMotionBackground(ctx, motion, t, w, h, motionIntensity);
+    drawMotionBackground(ctx, motion, t, w, h, motionIntensity, colors);
 
     const data = ctx.getImageData(0, 0, w, h).data;
     const palette = quantize(data, 128);
