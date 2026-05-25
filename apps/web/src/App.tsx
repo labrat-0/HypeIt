@@ -15,6 +15,24 @@ function svgDataUrl(svg: string) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+function rasterizeLogo(dataUrl: string, size = 512): Promise<string> {
+  if (!dataUrl.startsWith("data:image/svg+xml")) return Promise.resolve(dataUrl);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return resolve(dataUrl);
+      ctx.drawImage(img, 0, 0, size, size);
+      resolve(canvas.toDataURL("image/png"));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 const SOCIAL_LOGOS = [
   {
     name: "X",
@@ -122,6 +140,7 @@ export default function App() {
   const [titleColor, setTitleColor] = useState("#fafafa");
   const [animationEffect, setAnimationEffect] = useState<AnimationEffect>("float");
   const [exportingGif, setExportingGif] = useState(false);
+  const [showUrlPanel, setShowUrlPanel] = useState(true);
 
   const primary = captures[0] ?? null;
   const isCombined = captures.length > 1 && activeSlide >= captures.length;
@@ -139,6 +158,12 @@ export default function App() {
   }
   function applyFrameMix(mix: FrameKind[]) {
     setFrames(() => captures.map((_capture, i) => mix[i % mix.length]));
+  }
+  async function useLogoTemplate(dataUrl: string) {
+    setLogo(await rasterizeLogo(dataUrl));
+  }
+  function refreshStudio() {
+    window.location.reload();
   }
   function applyPreset(p: Preset) {
     setBackground(p.background);
@@ -186,6 +211,7 @@ export default function App() {
       return;
     }
     const run = ++captureRun.current;
+    setShowUrlPanel(true);
     setStatus("capturing");
     setError("");
     setTick("");
@@ -199,6 +225,7 @@ export default function App() {
       setTitle(r.brand.title || "");
       setLogo(null);
       setStatus("ready");
+      setShowUrlPanel(false);
       const fav =
         r.brand.favicons.find((f) => /\.(png|jpe?g|webp)(\?|$)/i.test(f.href)) ||
         r.brand.favicons.find((f) => !/\.svg/i.test(f.href));
@@ -217,6 +244,7 @@ export default function App() {
         } catch { /* skip failed extra */ }
       }
     } catch (e) {
+      setShowUrlPanel(true);
       setStatus("error");
       setError(String((e as Error).message));
     }
@@ -258,15 +286,23 @@ export default function App() {
       {/* Header */}
       <header className="border-b border-zinc-800 px-4 py-4 sticky top-0 bg-zinc-950/95 backdrop-blur z-40">
         <div className="max-w-[90rem] mx-auto relative flex items-center justify-center lg:justify-between">
-          <h1 className="text-3xl font-semibold tracking-tight text-center">
+          <button onClick={refreshStudio} className="text-3xl font-semibold tracking-tight text-center transition hover:text-white" title="Refresh HypeIt">
             Hype<span className="text-zinc-500">It</span>
-          </h1>
+          </button>
+          <button onClick={refreshStudio} className="absolute right-0 rounded-md border border-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100 lg:static">
+            Refresh
+          </button>
         </div>
       </header>
 
       {/* URL Input */}
-      <div className="border-b border-zinc-800 px-4 py-4 bg-zinc-900/40">
-        <div className="max-w-[90rem] mx-auto space-y-2">
+      <div className="border-b border-zinc-800 bg-zinc-900/40">
+        <details open={showUrlPanel || !isReady || status === "capturing"} onToggle={(e) => setShowUrlPanel(e.currentTarget.open)} className="max-w-[90rem] mx-auto px-4 py-3">
+          <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold uppercase tracking-wide text-zinc-500 transition hover:text-zinc-200 [&::-webkit-details-marker]:hidden">
+            <span>{isReady ? `${captures.length} URL${captures.length === 1 ? "" : "s"} loaded` : "Add URL"}</span>
+            <span className="normal-case text-zinc-600">{showUrlPanel || !isReady || status === "capturing" ? "Collapse" : "Edit URLs"}</span>
+          </summary>
+        <div className="space-y-2 pt-3">
           <div className="flex gap-2">
             <input
               value={url}
@@ -325,6 +361,7 @@ export default function App() {
             ))}
           </div>
         </div>
+        </details>
         {status === "error" && <p className="text-red-400 text-xs mt-3 max-w-[90rem] mx-auto">⚠ {error}</p>}
       </div>
 
@@ -345,7 +382,7 @@ export default function App() {
               <CaptureLoader tick={tick} />
             </div>
           )}
-          <div className={`max-w-full lg:max-w-3xl max-h-[50vh] lg:max-h-[70vh] overflow-auto mx-auto w-full ${status === "capturing" ? "hidden" : ""}`}>
+          <div className={`sticky top-[68px] z-30 max-w-full max-h-[36vh] overflow-auto mx-auto w-full rounded-lg bg-zinc-950/95 pb-2 lg:static lg:z-auto lg:max-w-3xl lg:max-h-[70vh] lg:bg-transparent lg:pb-0 ${status === "capturing" ? "hidden" : ""}`}>
             <div className="bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
               <canvas ref={canvasEl} />
               {status === "idle" && (
@@ -431,7 +468,7 @@ export default function App() {
           <input type="file" accept="image/*" onChange={onLogoFile} className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border file:border-zinc-800 file:text-xs file:bg-zinc-900 file:text-zinc-100 hover:file:border-zinc-600" />
           <div className="grid grid-cols-2 gap-1">
             {SOCIAL_LOGOS.map((item) => (
-              <button key={item.name} onClick={() => setLogo(item.dataUrl)} className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-left text-[11px] text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100" title={`Insert ${item.name} logo`}>
+              <button key={item.name} onClick={() => useLogoTemplate(item.dataUrl)} className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-left text-[11px] text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100" title={`Insert ${item.name} logo`}>
                 <img src={item.dataUrl} alt="" className="h-4 w-4 rounded-sm" />
                 <span className="truncate">{item.name}</span>
               </button>
