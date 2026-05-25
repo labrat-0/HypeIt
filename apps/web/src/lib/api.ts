@@ -9,6 +9,7 @@ export interface BrandData {
   favicons: { href: string; rel: string; size: number }[];
   ogImage: string | null;
   dominantColors: string[];
+  links?: { href: string; label: string }[];
 }
 
 export interface CaptureResult {

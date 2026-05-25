@@ -60,6 +60,12 @@ export default function App() {
   const [titlePos, setTitlePos] = useState<"top" | "bottom">("top");
   const [showControls, setShowControls] = useState(false);
 
+  // Multi-URL: `url` is primary (drives brand/colors/logo autofill). `extraUrls`
+  // adds up to 3 more pages (max 4 total); their desktop shots feed the grid.
+  const [extraUrls, setExtraUrls] = useState<string[]>([]);
+  const [extraShots, setExtraShots] = useState<string[]>([]);
+  const [multi, setMulti] = useState(false);
+
   useEffect(() => {
     if (canvasEl.current && !studio.current) studio.current = createStudio(canvasEl.current);
     return () => {
@@ -71,11 +77,14 @@ export default function App() {
   useEffect(() => {
     if (status !== "ready" || !result || !studio.current) return;
     const screenshot = frame === "phone" ? result.shots.mobile : result.shots.desktop;
+    // Grid mode: primary + extra desktop shots. Single device otherwise.
+    const screenshots =
+      multi && extraShots.length > 0 ? [result.shots.desktop, ...extraShots] : undefined;
     renderMockup(studio.current, {
-      screenshot, colors, title, logo, logoPos, titleShadow, platform, frame, crop,
+      screenshot, screenshots, colors, title, logo, logoPos, titleShadow, platform, frame, crop,
       background, deviceShadow, zoom, titlePos,
     });
-  }, [status, result, colors, title, logo, logoPos, titleShadow, platform, frame, crop, background, deviceShadow, zoom, titlePos]);
+  }, [status, result, extraShots, multi, colors, title, logo, logoPos, titleShadow, platform, frame, crop, background, deviceShadow, zoom, titlePos]);
 
   async function onCapture() {
     if (!/^https?:\/\//i.test(url)) {
@@ -86,6 +95,7 @@ export default function App() {
     setStatus("capturing");
     setError("");
     setTick("");
+    setExtraShots([]);
     try {
       const r = await capture(url, setTick);
       setResult(r);
@@ -97,10 +107,37 @@ export default function App() {
         r.brand.favicons.find((f) => /\.(png|jpe?g|webp)(\?|$)/i.test(f.href)) ||
         r.brand.favicons.find((f) => !/\.svg/i.test(f.href));
       if (fav) fetchFavicon(fav.href).then((d) => d && setLogo(d));
+
+      // Capture extra pages (sequential — scraper is concurrency=1 anyway).
+      // Best-effort: a failed extra is skipped, not fatal to the whole render.
+      const valid = extraUrls.filter((u) => /^https?:\/\//i.test(u));
+      if (valid.length > 0) {
+        const shots: string[] = [];
+        for (const u of valid) {
+          try {
+            const er = await capture(u);
+            shots.push(er.shots.desktop);
+          } catch { /* skip failed extra */ }
+        }
+        if (shots.length > 0) {
+          setExtraShots(shots);
+          setMulti(true);
+        }
+      }
     } catch (e) {
       setStatus("error");
       setError(String((e as Error).message));
     }
+  }
+
+  function addExtraUrl(href = "") {
+    setExtraUrls((cur) => (cur.length >= 3 ? cur : [...cur, href]));
+  }
+  function setExtraUrl(i: number, v: string) {
+    setExtraUrls((cur) => cur.map((u, idx) => (idx === i ? v : u)));
+  }
+  function removeExtraUrl(i: number) {
+    setExtraUrls((cur) => cur.filter((_, idx) => idx !== i));
   }
 
   function onLogoFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -135,23 +172,69 @@ export default function App() {
 
       {/* URL Input */}
       <div className="border-b border-zinc-800 px-4 py-4 bg-zinc-900/40">
-        <div className="max-w-7xl mx-auto flex gap-2">
-          <input
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && onCapture()}
-            placeholder="https://your-deployed-site.com"
-            className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm
-                       placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
-          />
-          <button
-            onClick={onCapture}
-            disabled={status === "capturing"}
-            className="bg-zinc-100 text-zinc-950 rounded-md px-5 py-2 text-sm font-semibold
-                       hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
-          >
-            {status === "capturing" ? `capturing…` : "HypeIt"}
-          </button>
+        <div className="max-w-7xl mx-auto space-y-2">
+          <div className="flex gap-2">
+            <input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && onCapture()}
+              placeholder="https://your-deployed-site.com"
+              className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm
+                         placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
+            />
+            <button
+              onClick={onCapture}
+              disabled={status === "capturing"}
+              className="bg-zinc-100 text-zinc-950 rounded-md px-5 py-2 text-sm font-semibold
+                         hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+            >
+              {status === "capturing" ? `capturing…` : "HypeIt"}
+            </button>
+          </div>
+
+          {/* Extra URLs (up to 3 more = 4 total) */}
+          {extraUrls.map((u, i) => (
+            <div key={i} className="flex gap-2">
+              <input
+                value={u}
+                onChange={(e) => setExtraUrl(i, e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && onCapture()}
+                placeholder={`https://… (page ${i + 2})`}
+                className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm
+                           placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
+              />
+              <button
+                onClick={() => removeExtraUrl(i)}
+                className="px-3 rounded-md border border-zinc-800 text-zinc-500 hover:text-zinc-200 hover:border-zinc-600 text-sm"
+                title="Remove"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {extraUrls.length < 3 && (
+              <button
+                onClick={() => addExtraUrl()}
+                className="text-xs text-zinc-500 hover:text-zinc-200 border border-zinc-800 hover:border-zinc-600 rounded px-2 py-1"
+              >
+                + add page <span className="text-zinc-600">(up to 4)</span>
+              </button>
+            )}
+            {/* Discovered sub-pages from the primary capture */}
+            {result?.brand.links?.slice(0, 6).map((l) => (
+              <button
+                key={l.href}
+                onClick={() => extraUrls.length < 3 && addExtraUrl(l.href)}
+                disabled={extraUrls.length >= 3 || extraUrls.includes(l.href)}
+                title={l.href}
+                className="text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 hover:border-zinc-600 hover:text-zinc-200 disabled:opacity-40"
+              >
+                + {l.label || l.href}
+              </button>
+            ))}
+          </div>
         </div>
         {status === "error" && <p className="text-red-400 text-xs mt-3 max-w-7xl mx-auto">⚠ {error}</p>}
       </div>
@@ -355,6 +438,33 @@ export default function App() {
                 className="w-full"
               />
               <span className="text-xs text-zinc-600">{(logoPos.opacity * 100).toFixed(0)}%</span>
+            </div>
+          </div>
+        )}
+
+        {/* Multi-source mode (only when extra pages captured) */}
+        {extraShots.length > 0 && (
+          <div>
+            <label className="block text-xs text-zinc-500 mb-2 font-semibold">
+              Composition <span className="text-zinc-600">PRO</span>
+            </label>
+            <div className="grid grid-cols-2 gap-1">
+              {[
+                ["single", "Single"],
+                ["grid", "Grid"],
+              ].map(([v, lbl]) => (
+                <button
+                  key={v}
+                  onClick={() => setMulti(v === "grid")}
+                  className={`text-xs rounded px-2 py-1.5 border transition ${
+                    (v === "grid") === multi
+                      ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
+                      : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
             </div>
           </div>
         )}
