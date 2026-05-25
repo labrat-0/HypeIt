@@ -1,8 +1,7 @@
-# Official Puppeteer image: pins Node + Puppeteer + Chrome + all system deps,
-# runs as non-root pptruser. The base image already installed Chrome into
-# PUPPETEER_CACHE_DIR for this exact Puppeteer version, so skip the redundant
-# download and let puppeteer.launch() auto-resolve the cached browser.
-FROM ghcr.io/puppeteer/puppeteer:24.15.0
+# Official Puppeteer image: pins Node + Chrome + all system deps, and runs as
+# non-root pptruser. Keep this tag aligned with package-lock's Puppeteer version;
+# the image has the matching browser cached already.
+FROM ghcr.io/puppeteer/puppeteer:24.43.1
 
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
     NODE_ENV=production \

@@ -21,6 +21,7 @@ const SCRAPER_URL = process.env.SCRAPER_URL || "http://localhost:8080";
 const WEB_ORIGIN = process.env.WEB_ORIGIN || "*";
 const ORIGINS = WEB_ORIGIN === "*" ? "*" : WEB_ORIGIN.split(",").map((o) => o.trim());
 const JOB_TTL_MS = 10 * 60 * 1000;
+const ALLOW_PRIVATE_CAPTURE = process.env.ALLOW_PRIVATE_CAPTURE === "true";
 
 const app = express();
 app.use(cors({ origin: ORIGINS }));
@@ -34,10 +35,15 @@ function expire(id) {
 
 app.get("/health", (_req, res) => res.json({ ok: true, jobs: jobs.size }));
 
-app.post("/captures", (req, res) => {
+app.post("/captures", async (req, res) => {
   const { url } = req.body || {};
   if (!url || !/^https?:\/\//i.test(url)) {
     return res.status(400).json({ error: "url must be an http(s) URL" });
+  }
+  let target;
+  try { target = new URL(url); } catch { return res.status(400).json({ error: "bad url" }); }
+  if (!ALLOW_PRIVATE_CAPTURE && !(await hostIsPublic(target.hostname))) {
+    return res.status(400).json({ error: "url must be publicly reachable" });
   }
   const id = randomUUID();
   jobs.set(id, { status: "pending" });
