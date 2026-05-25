@@ -49,6 +49,7 @@ export interface HypeLayer {
   color: string;
   bgColor: string;
   opacity: number;
+  visible?: boolean;
 }
 
 export interface MockupOptions {
@@ -192,7 +193,7 @@ function addLayerText(canvas: Canvas, text: string, left: number, top: number, o
 
 function drawHypeLayers(canvas: Canvas, layers: HypeLayer[], W: number, H: number) {
   for (const layer of layers) {
-    if (layer.opacity <= 0) continue;
+    if (layer.visible === false || layer.opacity <= 0) continue;
     const left = layer.x * W;
     const top = layer.y * H;
     const opacity = layer.opacity;
