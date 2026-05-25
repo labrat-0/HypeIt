@@ -140,11 +140,19 @@ export default function Landing() {
         </section>
 
         {/* Footer */}
-        <footer className="flex flex-col items-center justify-between gap-3 border-t border-zinc-900 py-8 font-mono text-xs text-zinc-600 sm:flex-row">
-          <span>
-            Hype<span className="text-zinc-300">It</span> — don't just ship it.
-          </span>
-          <span>built solo · no tracking · runs in your browser</span>
+        <footer className="border-t border-zinc-900 py-8 font-mono text-xs text-zinc-600">
+          <div className="flex flex-col items-center justify-between gap-3 sm:flex-row mb-3">
+            <span>
+              Hype<span className="text-zinc-300">It</span> — don't just ship it.
+            </span>
+            <span>built solo · no tracking · runs in your browser</span>
+          </div>
+          <div className="text-center text-zinc-700">
+            Presented by{" "}
+            <a href="https://ratlabs.tech" target="_blank" rel="noopener noreferrer" className="text-zinc-600 hover:text-zinc-400 underline">
+              ratlabs
+            </a>
+          </div>
         </footer>
       </div>
     </div>
