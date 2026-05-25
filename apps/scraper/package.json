@@ -5,10 +5,14 @@
   "description": "Headless capture worker. URL -> screenshot buffers + brand data. No persistence.",
   "scripts": {
     "start": "node src/server.mjs",
-    "dev": "node --watch src/server.mjs"
+    "dev": "node --watch src/server.mjs",
+    "bench": "node bench/run.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",
     "puppeteer": "24.43.1"
+  },
+  "devDependencies": {
+    "pngjs": "^7.0.0"
   }
 }

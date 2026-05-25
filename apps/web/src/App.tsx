@@ -424,6 +424,16 @@ export default function App() {
         throw new Error(failures[0] || "No URLs captured.");
       }
 
+      // Product-ready guard: when the scraper flags a blank/failed render but the
+      // page exposes an og:image, use that as the shot so the mockup is never
+      // empty. Proxied through the API for an untainted (exportable) canvas.
+      await Promise.all(captures.map(async (c) => {
+        if (c.brand.quality?.weakRender && c.brand.ogImage) {
+          const proxied = await fetchFavicon(c.brand.ogImage);
+          if (proxied) c.shots = { mobile: proxied, desktop: proxied };
+        }
+      }));
+
       const r = captures[0];
       setCaptures(captures);
       setFrames(captures.map((_capture, i) => (i === 0 ? "phone" : "browser")));
