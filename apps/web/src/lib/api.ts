@@ -25,25 +25,45 @@ async function json(res: Response) {
   return body;
 }
 
+function friendlyCaptureError(message: string): string {
+  if (/publicly reachable|blocked host|blocked redirect/i.test(message)) {
+    return "That URL is not publicly reachable from the capture worker.";
+  }
+  if (/page did not load/i.test(message)) {
+    return message;
+  }
+  if (/timed out/i.test(message)) {
+    return "The page took too long to render from the capture worker.";
+  }
+  if (/fetch failed|networkerror|failed to fetch/i.test(message)) {
+    return "Could not reach the HypeIt API. Check the API deployment and CORS settings.";
+  }
+  return message;
+}
+
 /** Submit a URL, poll until the capture is done, resolve the result. */
 export async function capture(url: string, onTick?: (s: string) => void): Promise<CaptureResult> {
-  const { id } = await json(
-    await fetch(`${API}/captures`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
-    })
-  );
+  try {
+    const { id } = await json(
+      await fetch(`${API}/captures`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      })
+    );
 
-  // Poll up to ~100s (cold scraper wake + nav + settle).
-  for (let i = 0; i < 50; i++) {
-    await new Promise((r) => setTimeout(r, 2000));
-    const job = await json(await fetch(`${API}/captures/${id}`));
-    onTick?.(job.status);
-    if (job.status === "done") return job.result as CaptureResult;
-    if (job.status === "error") throw new Error(job.error || "capture failed");
+    // Poll up to ~100s (cold scraper wake + nav + settle).
+    for (let i = 0; i < 50; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const job = await json(await fetch(`${API}/captures/${id}`));
+      onTick?.(job.status);
+      if (job.status === "done") return job.result as CaptureResult;
+      if (job.status === "error") throw new Error(job.error || "capture failed");
+    }
+    throw new Error("capture timed out");
+  } catch (err) {
+    throw new Error(friendlyCaptureError(String((err as Error).message || err)));
   }
-  throw new Error("capture timed out");
 }
 
 /** Proxy a scraped favicon through the API to get a same-origin (untainted)

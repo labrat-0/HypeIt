@@ -40,6 +40,7 @@ function toHex(c: string): string {
 export default function App() {
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const studio = useRef<Canvas | null>(null);
+  const captureRun = useRef(0);
 
   const [url, setUrl] = useState("");
   const [extraUrls, setExtraUrls] = useState<string[]>([]);
@@ -120,11 +121,13 @@ export default function App() {
       setError("Enter a full URL (https://…)");
       return;
     }
+    const run = ++captureRun.current;
     setStatus("capturing");
     setError("");
     setTick("");
     try {
       const r = await capture(url, setTick);
+      if (captureRun.current !== run) return;
       setCaptures([r]);
       setFrames(["phone"]);
       setActiveSlide(0);
@@ -135,13 +138,16 @@ export default function App() {
       const fav =
         r.brand.favicons.find((f) => /\.(png|jpe?g|webp)(\?|$)/i.test(f.href)) ||
         r.brand.favicons.find((f) => !/\.svg/i.test(f.href));
-      if (fav) fetchFavicon(fav.href).then((d) => d && setLogo(d));
+      if (fav) fetchFavicon(fav.href).then((d) => {
+        if (captureRun.current === run && d) setLogo(d);
+      });
 
       // Extra pages (sequential — scraper is concurrency=1). Failed extras skip.
       const valid = extraUrls.filter((u) => /^https?:\/\//i.test(u));
       for (const u of valid) {
         try {
           const er = await capture(u);
+          if (captureRun.current !== run) return;
           setCaptures((cur) => [...cur, er]);
           setFrames((cur) => [...cur, "browser"]);
         } catch { /* skip failed extra */ }

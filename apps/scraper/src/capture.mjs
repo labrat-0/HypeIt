@@ -3,6 +3,12 @@
 // Chromium memory stays bounded on a small Fly machine.
 
 import puppeteer from "puppeteer";
+import dns from "node:dns/promises";
+import net from "node:net";
+
+const CAPTURE_TIMEOUT_MS = 60_000;
+const NAV_TIMEOUT_MS = 25_000;
+const ALLOW_PRIVATE_CAPTURE = process.env.ALLOW_PRIVATE_CAPTURE === "true";
 
 const VIEWPORTS = {
   mobile: { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
@@ -19,7 +25,15 @@ const BLOCK_HOSTS = /(google-analytics|googletagmanager|doubleclick|google-ads|g
 async function launchBrowser() {
   return puppeteer.launch({
     headless: true,
-    args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+    args: [
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-crash-reporter",
+      "--disable-crashpad",
+      "--disable-gpu",
+      "--no-zygote",
+    ],
     protocolTimeout: 60_000, // a hung devtools call can't block forever
   });
 }
@@ -35,6 +49,34 @@ async function killBrowser(browser) {
 
 // Kept for the server's SIGTERM handler — no shared browser to close anymore.
 export async function closeBrowser() {}
+
+function shortError(err) {
+  const msg = String(err?.message || err || "unknown error").replace(/\s+/g, " ").trim();
+  return msg.length > 220 ? `${msg.slice(0, 217)}...` : msg;
+}
+
+function logCapture(event, fields = {}) {
+  console.log(JSON.stringify({ scope: "capture", event, ...fields }));
+}
+
+function isPrivateIp(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split(".").map(Number);
+    return a === 10 || a === 127 || a === 0 || a >= 224 ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254);
+  }
+  const x = ip.toLowerCase();
+  return x === "::1" || x === "::" || x.startsWith("fe80") || x.startsWith("fc") || x.startsWith("fd");
+}
+
+async function hostIsPublic(hostname) {
+  try {
+    const addrs = await dns.lookup(hostname, { all: true });
+    return addrs.length > 0 && !addrs.some((a) => isPrivateIp(a.address));
+  } catch {
+    return false;
+  }
+}
 
 // Runs in the page. Best-effort brand extraction — heuristic by design; paired
 // with manual override in the UI, so "reasonable" beats "perfect".
@@ -140,16 +182,28 @@ async function autoScroll(page) {
  * Capture a public URL.
  * @returns {Promise<{url,host,ms,brand,shots:{mobile:Buffer,desktop:Buffer}}>}
  */
-async function captureOnce(url) {
+async function captureOnce(url, { id, started, setBrowser }) {
   let host;
-  try { host = new URL(url).hostname.replace(/^www\./, ""); }
+  let target;
+  try {
+    target = new URL(url);
+    host = target.hostname.replace(/^www\./, "");
+  }
   catch { throw new Error("invalid url"); }
+  if (!ALLOW_PRIVATE_CAPTURE && !(await hostIsPublic(target.hostname))) {
+    throw new Error("url must be publicly reachable");
+  }
 
+  const mark = (event, extra = {}) => logCapture(event, { id, host, ms: Date.now() - started, ...extra });
+  mark("launching");
   const browser = await launchBrowser();
+  setBrowser(browser);
+  mark("launched");
   const page = await browser.newPage();
-  // Single nav attempt with a 30s ceiling. Realistic UA cuts bot-challenge
+  // Single nav attempt with a bounded ceiling. Realistic UA cuts bot-challenge
   // friction when capturing from a datacenter IP.
-  page.setDefaultNavigationTimeout(30_000);
+  page.setDefaultNavigationTimeout(NAV_TIMEOUT_MS);
+  page.setDefaultTimeout(10_000);
   await page.setUserAgent(
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 " +
     "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
@@ -159,10 +213,18 @@ async function captureOnce(url) {
   // marketing pages (often 30s+ from a datacenter IP) without affecting the
   // visual capture. Keep images/css/fonts/first-party scripts.
   await page.setRequestInterception(true);
-  page.on("request", (req) => {
+  page.on("request", async (req) => {
     const type = req.resourceType();
     if (type === "media" || type === "websocket") return req.abort().catch(() => {});
     if (BLOCK_HOSTS.test(req.url())) return req.abort().catch(() => {});
+    if (!ALLOW_PRIVATE_CAPTURE && req.isNavigationRequest() && req.frame() === page.mainFrame()) {
+      try {
+        const navHost = new URL(req.url()).hostname;
+        if (!(await hostIsPublic(navHost))) return req.abort("blockedbyclient").catch(() => {});
+      } catch {
+        return req.abort("blockedbyclient").catch(() => {});
+      }
+    }
     req.continue().catch(() => {});
   });
 
@@ -171,34 +233,53 @@ async function captureOnce(url) {
     const t0 = Date.now();
     // "domcontentloaded" not "load"/"networkidle2": heavy/bot-challenged sites
     // often never fire "load" or go network-idle within the timeout. DCL fires on
-    // HTML parse; the fixed settle covers paints/fonts/hero animations. On timeout
-    // we DON'T re-navigate (that doubles the budget and blows the API's 90s cap) —
-    // we proceed and screenshot whatever rendered.
-    await page.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
+    // HTML parse; the fixed settle covers paints/fonts/hero animations.
+    mark("goto:start");
+    let navError = null;
+    const response = await page.goto(url, { waitUntil: "domcontentloaded" }).catch((err) => {
+      navError = err;
+      return null;
+    });
+    mark("goto:done", {
+      status: response?.status() ?? null,
+      finalUrl: page.url(),
+      navError: navError ? shortError(navError) : null,
+    });
     await new Promise((r) => setTimeout(r, 1500));
+
+    const hasBody = await page.evaluate(() => Boolean(document.body?.innerText?.trim() || document.body?.children?.length)).catch(() => false);
+    if (navError && !hasBody) throw new Error(`page did not load: ${shortError(navError)}`);
 
     // Best-effort consent/cookie-wall dismissal — these overlays otherwise cover
     // the whole shot. Heuristic by design; failures are swallowed.
+    mark("consent:start");
     await dismissConsent(page);
 
     // Trigger lazy-loaded imagery: step-scroll to the bottom then back to top.
+    mark("scroll:start");
     await autoScroll(page);
 
     // Wait for web fonts so text isn't captured mid-FOUT (bounded — never hang).
+    mark("fonts:start");
     await page.evaluate(() =>
       Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
     ).catch(() => {});
 
+    mark("brand:start");
     const brand = await page.evaluate(scrapeBrand);
 
     const shots = {};
     for (const [name, vp] of Object.entries(VIEWPORTS)) {
+      mark("screenshot:start", { viewport: name });
       await page.setViewport(vp);
       shots[name] = await page.screenshot({ type: "png" }); // viewport only
+      mark("screenshot:done", { viewport: name, bytes: shots[name].length });
     }
+    mark("done", { captureMs: Date.now() - t0 });
     return { url, host, ms: Date.now() - t0, brand, shots };
   } finally {
     await killBrowser(browser); // always kill — per-capture, no shared state
+    mark("browser:killed");
   }
 }
 
@@ -207,14 +288,19 @@ async function captureOnce(url) {
 // be wedged, so tear it down — the next capture relaunches a clean instance.
 export async function capture(url) {
   let timer;
+  let browser = null;
+  const id = Math.random().toString(36).slice(2, 10);
+  const started = Date.now();
   try {
-    // 45s ceiling leaves margin under the API's 90s fetch timeout. captureOnce
-    // owns + kills its browser in finally, so a timeout here can't poison the
-    // next capture even though the rejected promise runs on detached.
+    // 60s ceiling leaves margin under the API's 90s fetch timeout. On timeout,
+    // kill Chromium immediately so a wedged protocol call cannot hold the queue.
     return await Promise.race([
-      captureOnce(url),
+      captureOnce(url, { id, started, setBrowser: (b) => { browser = b; } }),
       new Promise((_, rej) => {
-        timer = setTimeout(() => rej(new Error("capture timed out")), 45_000);
+        timer = setTimeout(() => {
+          logCapture("timeout", { id, ms: Date.now() - started });
+          killBrowser(browser).finally(() => rej(new Error(`capture timed out after ${CAPTURE_TIMEOUT_MS / 1000}s`)));
+        }, CAPTURE_TIMEOUT_MS);
       }),
     ]);
   } finally {
