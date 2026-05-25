@@ -69,6 +69,22 @@ function toHex(c: string): string {
   return "#" + m.slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join("");
 }
 
+function PanelSection({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
+
+  return (
+    <details open={isOpen} onToggle={(e) => setIsOpen(e.currentTarget.open)} className="group rounded-lg border border-zinc-800 bg-zinc-950/40">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-semibold text-zinc-400 transition hover:text-zinc-100 [&::-webkit-details-marker]:hidden">
+        <span>{title}</span>
+        <span className="text-zinc-600 transition group-open:rotate-90">›</span>
+      </summary>
+      <div className="space-y-3 border-t border-zinc-900 px-3 py-3">
+        {children}
+      </div>
+    </details>
+  );
+}
+
 export default function App() {
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const studio = useRef<Canvas | null>(null);
@@ -104,7 +120,6 @@ export default function App() {
   const [titleColor, setTitleColor] = useState("#fafafa");
   const [animationEffect, setAnimationEffect] = useState<AnimationEffect>("float");
   const [exportingGif, setExportingGif] = useState(false);
-  const [showControls, setShowControls] = useState(false);
 
   const primary = captures[0] ?? null;
   const isCombined = captures.length > 1 && activeSlide >= captures.length;
@@ -241,15 +256,6 @@ export default function App() {
           <h1 className="text-3xl font-semibold tracking-tight text-center">
             Hype<span className="text-zinc-500">It</span>
           </h1>
-          <button
-            onClick={() => setShowControls(!showControls)}
-            className="hidden text-zinc-400 hover:text-zinc-200 p-1"
-            title="Toggle controls"
-          >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
         </div>
       </header>
 
@@ -356,21 +362,6 @@ export default function App() {
           {StylePanel()}
         </aside>
 
-        {/* Legacy mobile drawer; hidden by default because mobile controls now sit below the preview. */}
-        {showControls && (
-          <div className="fixed inset-0 bg-black/50 z-50 lg:hidden" onClick={() => setShowControls(false)}>
-            <div className="absolute bottom-0 left-0 right-0 bg-zinc-950 border-t border-zinc-800 rounded-t-lg max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-              <div className="p-4 space-y-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-zinc-100">Studio</h2>
-                  <button onClick={() => setShowControls(false)} className="text-zinc-400 hover:text-zinc-200 text-lg w-6 h-6 flex items-center justify-center">✕</button>
-                </div>
-                {SourcesPanel()}
-                <div className="border-t border-zinc-800 pt-4 space-y-4">{StylePanel()}</div>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Footer */}
@@ -394,19 +385,11 @@ export default function App() {
     return (
       <>
         {captures.length > 0 && (
-          <div>
-            <label className="block text-xs text-zinc-500 mb-2 font-semibold">Pages</label>
+          <PanelSection title="Pages" defaultOpen>
             <div className="space-y-2">
               {captures.map((c, i) => (
-                <div
-                  key={i}
-                  className={`rounded border p-2 ${activeSlide === i ? "border-zinc-500 bg-zinc-900" : "border-zinc-800 bg-zinc-900/40"}`}
-                >
-                  <button
-                    onClick={() => setActiveSlide(i)}
-                    className="block w-full truncate text-left text-xs text-zinc-200 mb-1.5"
-                    title={c.host}
-                  >
+                <div key={i} className={`rounded border p-2 ${activeSlide === i ? "border-zinc-500 bg-zinc-900" : "border-zinc-800 bg-zinc-900/40"}`}>
+                  <button onClick={() => setActiveSlide(i)} className="block w-full truncate text-left text-xs text-zinc-200 mb-1.5" title={c.host}>
                     {activeSlide === i ? "▸ " : ""}{c.host}
                   </button>
                   <div className="grid grid-cols-4 gap-1">
@@ -418,11 +401,7 @@ export default function App() {
                           setFrames((cur) => cur.map((x, idx) => (idx === i ? f : x)));
                         }}
                         title={f}
-                        className={`text-[10px] rounded px-1 py-1 border capitalize transition ${
-                          frames[i] === f
-                            ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
-                            : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-600"
-                        }`}
+                        className={`text-[10px] rounded px-1 py-1 border capitalize transition ${frames[i] === f ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-600"}`}
                       >
                         {f.slice(0, 4)}
                       </button>
@@ -434,66 +413,55 @@ export default function App() {
               {captures.length > 1 && (
                 <button
                   onClick={() => setActiveSlide(captures.length)}
-                  className={`w-full text-left text-xs rounded border px-2 py-2 transition ${
-                    isCombined ? "border-zinc-500 bg-zinc-900 text-zinc-100 font-semibold" : "border-zinc-800 bg-zinc-900/40 text-zinc-300 hover:border-zinc-600"
-                  }`}
+                  className={`w-full text-left text-xs rounded border px-2 py-2 transition ${isCombined ? "border-zinc-500 bg-zinc-900 text-zinc-100 font-semibold" : "border-zinc-800 bg-zinc-900/40 text-zinc-300 hover:border-zinc-600"}`}
                 >
                   {isCombined ? "▸ " : ""}Combined grid <span className="text-zinc-600">PRO</span>
                 </button>
               )}
             </div>
-          </div>
+          </PanelSection>
         )}
 
-        {/* Logo */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Logo</label>
+        <PanelSection title="Logo" defaultOpen>
           <input type="file" accept="image/*" onChange={onLogoFile} className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border file:border-zinc-800 file:text-xs file:bg-zinc-900 file:text-zinc-100 hover:file:border-zinc-600" />
-          <div className="grid grid-cols-2 gap-1 mt-2">
+          <div className="grid grid-cols-2 gap-1">
             {SOCIAL_LOGOS.map((item) => (
-              <button
-                key={item.name}
-                onClick={() => setLogo(item.dataUrl)}
-                className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-left text-[11px] text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
-                title={`Insert ${item.name} logo`}
-              >
+              <button key={item.name} onClick={() => setLogo(item.dataUrl)} className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-left text-[11px] text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100" title={`Insert ${item.name} logo`}>
                 <img src={item.dataUrl} alt="" className="h-4 w-4 rounded-sm" />
                 <span className="truncate">{item.name}</span>
               </button>
             ))}
           </div>
-        </div>
 
-        {logo && (
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs text-zinc-600 block mb-2">Logo position</label>
-              <div className="grid grid-cols-3 gap-1 max-w-28">
-                <span />
-                <button onClick={() => moveLogo(0, -24)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move up">↑</button>
-                <span />
-                <button onClick={() => moveLogo(-24, 0)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move left">←</button>
-                <button onClick={() => setLogoPos({ ...logoPos, x: 0, y: 0 })} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-[10px] text-zinc-400 hover:border-zinc-600" title="Reset logo position">•</button>
-                <button onClick={() => moveLogo(24, 0)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move right">→</button>
-                <span />
-                <button onClick={() => moveLogo(0, 24)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move down">↓</button>
-                <span />
+          {logo && (
+            <>
+              <div>
+                <label className="text-xs text-zinc-600 block mb-2">Position</label>
+                <div className="grid grid-cols-3 gap-1 max-w-28">
+                  <span />
+                  <button onClick={() => moveLogo(0, -24)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move up">↑</button>
+                  <span />
+                  <button onClick={() => moveLogo(-24, 0)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move left">←</button>
+                  <button onClick={() => setLogoPos({ ...logoPos, x: 0, y: 0 })} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-[10px] text-zinc-400 hover:border-zinc-600" title="Reset logo position">•</button>
+                  <button onClick={() => moveLogo(24, 0)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move right">→</button>
+                  <span />
+                  <button onClick={() => moveLogo(0, 24)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move down">↓</button>
+                  <span />
+                </div>
               </div>
-            </div>
-            <div>
-              <label className="text-xs text-zinc-600 block mb-1">Logo scale</label>
-              <input type="range" min="0.5" max="2" step="0.1" value={logoPos.scale}
-                onChange={(e) => setLogoPos({ ...logoPos, scale: parseFloat(e.target.value) })} className="w-full" />
-              <span className="text-xs text-zinc-600">{(logoPos.scale * 100).toFixed(0)}%</span>
-            </div>
-            <div>
-              <label className="text-xs text-zinc-600 block mb-1">Logo opacity</label>
-              <input type="range" min="0" max="1" step="0.05" value={logoPos.opacity}
-                onChange={(e) => setLogoPos({ ...logoPos, opacity: parseFloat(e.target.value) })} className="w-full" />
-              <span className="text-xs text-zinc-600">{(logoPos.opacity * 100).toFixed(0)}%</span>
-            </div>
-          </div>
-        )}
+              <div>
+                <label className="text-xs text-zinc-600 block mb-1">Scale</label>
+                <input type="range" min="0.5" max="2" step="0.1" value={logoPos.scale} onChange={(e) => setLogoPos({ ...logoPos, scale: parseFloat(e.target.value) })} className="w-full" />
+                <span className="text-xs text-zinc-600">{(logoPos.scale * 100).toFixed(0)}%</span>
+              </div>
+              <div>
+                <label className="text-xs text-zinc-600 block mb-1">Opacity</label>
+                <input type="range" min="0" max="1" step="0.05" value={logoPos.opacity} onChange={(e) => setLogoPos({ ...logoPos, opacity: parseFloat(e.target.value) })} className="w-full" />
+                <span className="text-xs text-zinc-600">{(logoPos.opacity * 100).toFixed(0)}%</span>
+              </div>
+            </>
+          )}
+        </PanelSection>
       </>
     );
   }
@@ -502,64 +470,41 @@ export default function App() {
   function StylePanel() {
     return (
       <>
-        {/* Platform */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Platform</label>
+        <PanelSection title="Platform" defaultOpen>
           <div className="space-y-1">
             {(Object.keys(PLATFORMS) as PlatformKey[]).map((k) => (
-              <button
-                key={k}
-                onClick={() => setPlatform(k)}
-                className={`w-full text-left text-xs rounded px-2 py-1.5 border transition ${
-                  platform === k ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
-                }`}
-              >
+              <button key={k} onClick={() => setPlatform(k)} className={`w-full text-left text-xs rounded px-2 py-1.5 border transition ${platform === k ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
                 {PLATFORMS[k].label}
               </button>
             ))}
           </div>
-        </div>
+        </PanelSection>
 
-        {/* Quick Hype presets */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Quick Hype</label>
+        <PanelSection title="Quick Hype" defaultOpen>
           <div className="flex flex-wrap gap-1">
             {PRESETS.map((p) => (
-              <button
-                key={p.name}
-                onClick={() => applyPreset(p)}
-                className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100 transition"
-              >
+              <button key={p.name} onClick={() => applyPreset(p)} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100 transition">
                 {p.name}
               </button>
             ))}
           </div>
-        </div>
+        </PanelSection>
 
-        {/* Frame of the active page (hidden for the combined grid) */}
         {!isCombined && (
-          <div>
-            <label className="block text-xs text-zinc-500 mb-2 font-semibold">Frame</label>
+          <PanelSection title="Frame" defaultOpen>
             <div className="grid grid-cols-2 gap-1">
               {(["phone", "tablet", "browser", "isolate"] as FrameKind[]).map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setActiveFrame(f)}
-                  className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
-                    activeFrame === f ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
-                  }`}
-                >
+                <button key={f} onClick={() => setActiveFrame(f)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${activeFrame === f ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
                   {f}
                 </button>
               ))}
             </div>
-          </div>
+          </PanelSection>
         )}
 
         {isCombined && (
-          <div>
-            <label className="block text-xs text-zinc-500 mb-2 font-semibold">Combined Frames</label>
-            <div className="grid grid-cols-2 gap-1 mb-2">
+          <PanelSection title="Combined Frames" defaultOpen>
+            <div className="grid grid-cols-2 gap-1">
               <button onClick={() => applyFrameMix(["phone", "browser", "tablet", "browser"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Mixed</button>
               <button onClick={() => applyFrameMix(["browser"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Browsers</button>
               <button onClick={() => applyFrameMix(["phone"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Phones</button>
@@ -570,31 +515,19 @@ export default function App() {
                 <div key={`${c.host}-${i}`} className="grid grid-cols-[1fr_repeat(4,minmax(0,2.3rem))] items-center gap-1">
                   <span className="truncate text-[11px] text-zinc-500" title={c.host}>{c.host}</span>
                   {(["phone", "tablet", "browser", "isolate"] as FrameKind[]).map((f) => (
-                    <button
-                      key={f}
-                      onClick={() => setFrames((cur) => cur.map((x, idx) => (idx === i ? f : x)))}
-                      className={`rounded border px-1 py-1 text-[10px] capitalize ${frames[i] === f ? "border-zinc-100 bg-zinc-100 text-zinc-950" : "border-zinc-800 bg-zinc-900 text-zinc-500 hover:border-zinc-600"}`}
-                      title={`${c.host}: ${f}`}
-                    >
+                    <button key={f} onClick={() => setFrames((cur) => cur.map((x, idx) => (idx === i ? f : x)))} className={`rounded border px-1 py-1 text-[10px] capitalize ${frames[i] === f ? "border-zinc-100 bg-zinc-100 text-zinc-950" : "border-zinc-800 bg-zinc-900 text-zinc-500 hover:border-zinc-600"}`} title={`${c.host}: ${f}`}>
                       {f.slice(0, 4)}
                     </button>
                   ))}
                 </div>
               ))}
             </div>
-          </div>
+          </PanelSection>
         )}
 
-        {/* Title */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Title</label>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Enter mockup title"
-            className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
-          />
-          <div className="grid grid-cols-2 gap-3 mt-3">
+        <PanelSection title="Text" defaultOpen>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Enter mockup title" className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs text-zinc-600 block mb-1">Title X</label>
               <input type="range" min="-700" max="700" step="10" value={titleOffset.x} onChange={(e) => setTitleOffset({ ...titleOffset, x: parseFloat(e.target.value) })} className="w-full" />
@@ -606,122 +539,62 @@ export default function App() {
               <span className="text-xs text-zinc-600">{titleOffset.y.toFixed(0)}px</span>
             </div>
           </div>
-        </div>
+        </PanelSection>
 
-        {/* Font */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Font</label>
+        <PanelSection title="Typography">
           <div className="grid grid-cols-2 gap-1">
             {(Object.keys(TITLE_FONTS) as TitleFont[]).map((f) => (
-              <button
-                key={f}
-                onClick={() => setTitleFont(f)}
-                style={{ fontFamily: TITLE_FONTS[f] }}
-                className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
-                  titleFont === f ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
-                }`}
-              >
+              <button key={f} onClick={() => setTitleFont(f)} style={{ fontFamily: TITLE_FONTS[f] }} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${titleFont === f ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
                 {f}
               </button>
             ))}
           </div>
-        </div>
+        </PanelSection>
 
-        {/* Font color */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Font Color</label>
+        <PanelSection title="Color & Backdrop">
+          <label className="block text-xs text-zinc-600">Font Color</label>
           <div className="flex flex-wrap items-center gap-1">
             {["#fafafa", "#000000", ...(primary?.brand.dominantColors ?? [])].slice(0, 7).map((c, i) => (
-              <button
-                key={`${c}-${i}`}
-                title={c}
-                onClick={() => setTitleColor(c)}
-                className={`h-7 w-7 rounded border transition ${titleColor === c ? "border-zinc-100 ring-1 ring-zinc-100" : "border-zinc-700 hover:border-zinc-500"}`}
-                style={{ background: c }}
-              />
+              <button key={`${c}-${i}`} title={c} onClick={() => setTitleColor(c)} className={`h-7 w-7 rounded border transition ${titleColor === c ? "border-zinc-100 ring-1 ring-zinc-100" : "border-zinc-700 hover:border-zinc-500"}`} style={{ background: c }} />
             ))}
-            <input
-              type="color"
-              value={toHex(titleColor)}
-              onChange={(e) => setTitleColor(e.target.value)}
-              className="h-7 w-7 bg-transparent cursor-pointer rounded border border-zinc-700"
-              title="Custom color"
-            />
+            <input type="color" value={toHex(titleColor)} onChange={(e) => setTitleColor(e.target.value)} className="h-7 w-7 bg-transparent cursor-pointer rounded border border-zinc-700" title="Custom color" />
           </div>
-        </div>
-
-        {/* Gradient */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Gradient Colors</label>
+          <label className="block text-xs text-zinc-600">Gradient Colors</label>
           <div className="flex gap-2">
             {[0, 1].map((i) => (
-              <input
-                key={i}
-                type="color"
-                value={toHex(colors[i])}
-                onChange={(e) => {
-                  const next = [...colors] as [string, string];
-                  next[i] = e.target.value;
-                  setColors(next);
-                }}
-                className="h-10 flex-1 bg-transparent cursor-pointer rounded border border-zinc-800"
-                title={i === 0 ? "Top color" : "Bottom color"}
-              />
+              <input key={i} type="color" value={toHex(colors[i])} onChange={(e) => {
+                const next = [...colors] as [string, string];
+                next[i] = e.target.value;
+                setColors(next);
+              }} className="h-10 flex-1 bg-transparent cursor-pointer rounded border border-zinc-800" title={i === 0 ? "Top color" : "Bottom color"} />
             ))}
           </div>
           {primary && primary.brand.dominantColors.length > 0 && (
-            <div className="flex gap-1 mt-3 flex-wrap">
+            <div className="flex gap-1 flex-wrap">
               {primary.brand.dominantColors.map((c, i) => (
-                <button
-                  key={i}
-                  title={c}
-                  onClick={() => setColors([c, colors[1]])}
-                  className="h-6 w-6 rounded border border-zinc-700 hover:border-zinc-500 transition"
-                  style={{ background: c }}
-                />
+                <button key={i} title={c} onClick={() => setColors([c, colors[1]])} className="h-6 w-6 rounded border border-zinc-700 hover:border-zinc-500 transition" style={{ background: c }} />
               ))}
             </div>
           )}
-        </div>
-
-        {/* Backdrop */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Backdrop</label>
+          <label className="block text-xs text-zinc-600">Backdrop</label>
           <div className="grid grid-cols-3 gap-1">
             {(["gradient", "solid", "radial", "grid", "burst", "glass"] as BgStyle[]).map((b) => (
-              <button
-                key={b}
-                onClick={() => setBackground(b)}
-                className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
-                  background === b ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
-                }`}
-              >
+              <button key={b} onClick={() => setBackground(b)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${background === b ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
                 {b}
               </button>
             ))}
           </div>
-        </div>
+        </PanelSection>
 
-        {/* Title position */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Title Position</label>
+        <PanelSection title="Layout & Effects">
+          <label className="block text-xs text-zinc-600">Title Position</label>
           <div className="grid grid-cols-2 gap-1">
             {(["top", "bottom"] as const).map((p) => (
-              <button
-                key={p}
-                onClick={() => setTitlePos(p)}
-                className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
-                  titlePos === p ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
-                }`}
-              >
+              <button key={p} onClick={() => setTitlePos(p)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${titlePos === p ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
                 {p}
               </button>
             ))}
           </div>
-        </div>
-
-        {/* Effects */}
-        <div className="space-y-3">
           <div>
             <label className="text-xs text-zinc-600 block mb-1">Device size</label>
             <input type="range" min="0.7" max="1.15" step="0.05" value={zoom} onChange={(e) => setZoom(parseFloat(e.target.value))} className="w-full" />
@@ -737,34 +610,21 @@ export default function App() {
             <input type="range" min="0" max="1" step="0.1" value={titleShadow} onChange={(e) => setTitleShadow(parseFloat(e.target.value))} className="w-full" />
             <span className="text-xs text-zinc-600">{(titleShadow * 100).toFixed(0)}%</span>
           </div>
-        </div>
+        </PanelSection>
 
-        {/* Animation */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Animation</label>
+        <PanelSection title="GIF Animation">
           <div className="grid grid-cols-3 gap-1">
-            {(["float", "pop", "spotlight"] as AnimationEffect[]).map((effect) => (
-              <button
-                key={effect}
-                onClick={() => setAnimationEffect(effect)}
-                className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
-                  animationEffect === effect ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
-                }`}
-              >
+            {(["float", "pop", "spotlight", "drift", "pulse", "slide"] as AnimationEffect[]).map((effect) => (
+              <button key={effect} onClick={() => setAnimationEffect(effect)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${animationEffect === effect ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
                 {effect}
               </button>
             ))}
           </div>
-          <button
-            onClick={onExportGif}
-            disabled={!isReady || exportingGif}
-            className="mt-2 w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
-          >
+          <button onClick={onExportGif} disabled={!isReady || exportingGif} className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50">
             {exportingGif ? "Rendering GIF…" : "Export GIF"}
           </button>
-        </div>
+        </PanelSection>
 
-        {/* Share + export */}
         <div className="border-t border-zinc-800 pt-4">
           <ShareBar canvas={studio.current} title={title} host={shareHost} />
         </div>

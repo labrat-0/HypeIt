@@ -35,7 +35,7 @@ export type TitleFont = keyof typeof TITLE_FONTS;
 export interface Crop { x: number; y: number; w: number; h: number; }
 
 export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass";
-export type AnimationEffect = "float" | "pop" | "spotlight";
+export type AnimationEffect = "float" | "pop" | "spotlight" | "drift" | "pulse" | "slide";
 
 export interface MockupOptions {
   screenshot: string; // data URL: mobile for phone, desktop for browser/isolate
@@ -599,7 +599,7 @@ export async function exportGif(canvas: Canvas, filename: string, effect: Animat
       ctx.translate(w / 2, h / 2);
       ctx.scale(s, s);
       ctx.drawImage(source, -w / 2, -h / 2, w, h);
-    } else {
+    } else if (effect === "spotlight") {
       ctx.drawImage(source, 0, 0, w, h);
       const x = w * (0.15 + 0.7 * t);
       const g = ctx.createRadialGradient(x, h * 0.42, 0, x, h * 0.42, Math.max(w, h) * 0.38);
@@ -608,6 +608,24 @@ export async function exportGif(canvas: Canvas, filename: string, effect: Animat
       g.addColorStop(1, "rgba(255,255,255,0)");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
+    } else if (effect === "drift") {
+      const x = Math.sin(t * Math.PI * 2) * w * 0.018;
+      const y = Math.cos(t * Math.PI * 2) * h * 0.014;
+      ctx.translate(x, y);
+      ctx.drawImage(source, 0, 0, w, h);
+    } else if (effect === "pulse") {
+      const s = 0.985 + (Math.sin(t * Math.PI * 2) + 1) * 0.012;
+      ctx.translate(w / 2, h / 2);
+      ctx.scale(s, s);
+      ctx.drawImage(source, -w / 2, -h / 2, w, h);
+      ctx.globalAlpha = 0.08 + Math.sin(t * Math.PI * 2) * 0.04;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+    } else {
+      const e = easeOutBack(Math.min(1, t * 1.35));
+      ctx.translate((1 - e) * -w * 0.08, 0);
+      ctx.globalAlpha = Math.min(1, 0.25 + e);
+      ctx.drawImage(source, 0, 0, w, h);
     }
     ctx.restore();
 
