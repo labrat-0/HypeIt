@@ -249,6 +249,15 @@ export default function App() {
     setHypeLayers(templateLayers);
     setSelectedLayerId(templateLayers[templateLayers.length - 1]?.id ?? null);
   }
+  function autoHypeTemplate(headlineText: string) {
+    const palette = HYPE_PALETTES[0];
+    return [
+      makeHypeLayer("badge", "NEW DROP", { x: 0.22, y: 0.18, size: 0.82, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("headline", headlineText || "Built for launch", { x: 0.5, y: 0.13, size: 0.76, color: palette.soft }),
+      makeHypeLayer("arrow", "↘", { x: 0.3, y: 0.34, size: 0.9, color: palette.accent }),
+      makeHypeLayer("cta", "Try it now", { x: 0.77, y: 0.84, size: 0.88, bgColor: palette.accent, color: palette.ink }),
+    ];
+  }
   function updateHypeLayer(id: string, patch: Partial<HypeLayer>) {
     setHypeLayers((cur) => cur.map((layer) => (layer.id === id ? { ...layer, ...patch } : layer)));
   }
@@ -347,7 +356,7 @@ export default function App() {
       setColors(pickColors(r.brand.dominantColors));
       setTitle(r.brand.title || "");
       setLogo(null);
-      setHypeLayers([]);
+      setHypeLayers(autoHypeTemplate(r.brand.title || "Built for launch"));
       setSelectedLayerId(null);
       setStatus("ready");
       setShowUrlPanel(false);
@@ -656,75 +665,73 @@ export default function App() {
           </div>
         </div>
 
-        <div className="border-t border-zinc-900 pt-3">
-          <label className="mb-1 block text-xs text-zinc-600">Add one layer</label>
-          <div className="grid grid-cols-3 gap-1">
-            {(["headline", "cta", "emoji", "arrow", "badge", "price"] as HypeLayerKind[]).map((kind) => (
-              <button key={kind} onClick={() => addHypeLayer(kind)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] capitalize text-zinc-400 hover:border-zinc-600 hover:text-zinc-100">
-                {kind}
-              </button>
-            ))}
-          </div>
-        </div>
+        <details className="group rounded-lg border border-zinc-900 bg-zinc-950/50">
+          <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-semibold text-zinc-500 hover:text-zinc-200 [&::-webkit-details-marker]:hidden">
+            <span>Fine tune layers</span>
+            <span className="transition group-open:rotate-90">›</span>
+          </summary>
+          <div className="space-y-3 border-t border-zinc-900 p-3">
+            <div>
+              <label className="mb-1 block text-xs text-zinc-600">Add one layer</label>
+              <div className="grid grid-cols-3 gap-1">
+                {(["headline", "cta", "emoji", "arrow", "badge", "price"] as HypeLayerKind[]).map((kind) => (
+                  <button key={kind} onClick={() => addHypeLayer(kind)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] capitalize text-zinc-400 hover:border-zinc-600 hover:text-zinc-100">
+                    {kind}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-        {hypeLayers.length > 0 && (
-          <div className="space-y-1">
-            <label className="block text-xs text-zinc-600">Layers</label>
-            {hypeLayers.map((layer) => (
-              <button
-                key={layer.id}
-                onClick={() => setSelectedLayerId(layer.id)}
-                className={`flex w-full items-center justify-between gap-2 rounded border px-2 py-1.5 text-left text-[11px] ${selected?.id === layer.id ? "border-zinc-100 bg-zinc-100 text-zinc-950" : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600"}`}
-              >
-                <span className="truncate">{layer.kind}: {layer.text}</span>
-                <span>{Math.round(layer.opacity * 100)}%</span>
-              </button>
-            ))}
-          </div>
-        )}
+            {hypeLayers.length > 0 && (
+              <div className="space-y-1">
+                <label className="block text-xs text-zinc-600">Layers</label>
+                {hypeLayers.map((layer) => (
+                  <button key={layer.id} onClick={() => setSelectedLayerId(layer.id)} className={`flex w-full items-center justify-between gap-2 rounded border px-2 py-1.5 text-left text-[11px] ${selected?.id === layer.id ? "border-zinc-100 bg-zinc-100 text-zinc-950" : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600"}`}>
+                    <span className="truncate">{layer.kind}: {layer.text}</span>
+                    <span>{Math.round(layer.opacity * 100)}%</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
-        {selected && (
-          <div className="space-y-3 rounded border border-zinc-900 bg-zinc-950/60 p-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-zinc-300 capitalize">{selected.kind}</span>
-              <button onClick={() => deleteHypeLayer(selected.id)} className="text-xs text-zinc-500 hover:text-red-300">Delete</button>
-            </div>
-            <input value={selected.text} onChange={(e) => updateHypeLayer(selected.id, { text: e.target.value })} className="w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-100 focus:outline-none focus:border-zinc-600" />
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-zinc-600">X</label>
-                <input type="range" min="0.05" max="0.95" step="0.01" value={selected.x} onChange={(e) => updateHypeLayer(selected.id, { x: parseFloat(e.target.value) })} className="w-full" />
+            {selected && (
+              <div className="space-y-3 rounded border border-zinc-900 bg-zinc-950/60 p-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-zinc-300 capitalize">{selected.kind}</span>
+                  <button onClick={() => deleteHypeLayer(selected.id)} className="text-xs text-zinc-500 hover:text-red-300">Delete</button>
+                </div>
+                <input value={selected.text} onChange={(e) => updateHypeLayer(selected.id, { text: e.target.value })} className="w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-100 focus:outline-none focus:border-zinc-600" />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-zinc-600">X</label>
+                    <input type="range" min="0.05" max="0.95" step="0.01" value={selected.x} onChange={(e) => updateHypeLayer(selected.id, { x: parseFloat(e.target.value) })} className="w-full" />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-600">Y</label>
+                    <input type="range" min="0.05" max="0.95" step="0.01" value={selected.y} onChange={(e) => updateHypeLayer(selected.id, { y: parseFloat(e.target.value) })} className="w-full" />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-600">Size</label>
+                    <input type="range" min="0.55" max="1.8" step="0.05" value={selected.size} onChange={(e) => updateHypeLayer(selected.id, { size: parseFloat(e.target.value) })} className="w-full" />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-zinc-600">Opacity</label>
+                    <input type="range" min="0" max="1" step="0.05" value={selected.opacity} onChange={(e) => updateHypeLayer(selected.id, { opacity: parseFloat(e.target.value) })} className="w-full" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-xs text-zinc-600">Text<input type="color" value={toHex(selected.color)} onChange={(e) => updateHypeLayer(selected.id, { color: e.target.value })} className="mt-1 h-8 w-full rounded border border-zinc-800 bg-transparent" /></label>
+                  <label className="text-xs text-zinc-600">Fill<input type="color" value={toHex(selected.bgColor)} onChange={(e) => updateHypeLayer(selected.id, { bgColor: e.target.value })} className="mt-1 h-8 w-full rounded border border-zinc-800 bg-transparent" /></label>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {swatches.map((c, i) => (
+                    <button key={`${c}-${i}`} onClick={() => updateHypeLayer(selected.id, { bgColor: c })} className="h-6 w-6 rounded border border-zinc-700 hover:border-zinc-400" style={{ background: c }} title={c} />
+                  ))}
+                </div>
               </div>
-              <div>
-                <label className="block text-xs text-zinc-600">Y</label>
-                <input type="range" min="0.05" max="0.95" step="0.01" value={selected.y} onChange={(e) => updateHypeLayer(selected.id, { y: parseFloat(e.target.value) })} className="w-full" />
-              </div>
-              <div>
-                <label className="block text-xs text-zinc-600">Size</label>
-                <input type="range" min="0.55" max="1.8" step="0.05" value={selected.size} onChange={(e) => updateHypeLayer(selected.id, { size: parseFloat(e.target.value) })} className="w-full" />
-              </div>
-              <div>
-                <label className="block text-xs text-zinc-600">Opacity</label>
-                <input type="range" min="0" max="1" step="0.05" value={selected.opacity} onChange={(e) => updateHypeLayer(selected.id, { opacity: parseFloat(e.target.value) })} className="w-full" />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="text-xs text-zinc-600">
-                Text
-                <input type="color" value={toHex(selected.color)} onChange={(e) => updateHypeLayer(selected.id, { color: e.target.value })} className="mt-1 h-8 w-full rounded border border-zinc-800 bg-transparent" />
-              </label>
-              <label className="text-xs text-zinc-600">
-                Fill
-                <input type="color" value={toHex(selected.bgColor)} onChange={(e) => updateHypeLayer(selected.id, { bgColor: e.target.value })} className="mt-1 h-8 w-full rounded border border-zinc-800 bg-transparent" />
-              </label>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {swatches.map((c, i) => (
-                <button key={`${c}-${i}`} onClick={() => updateHypeLayer(selected.id, { bgColor: c })} className="h-6 w-6 rounded border border-zinc-700 hover:border-zinc-400" style={{ background: c }} title={c} />
-              ))}
-            </div>
+            )}
           </div>
-        )}
+        </details>
       </PanelSection>
     );
   }

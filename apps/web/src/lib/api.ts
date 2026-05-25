@@ -35,6 +35,9 @@ function friendlyCaptureError(message: string): string {
   if (/timed out/i.test(message)) {
     return "The page took too long to render from the capture worker.";
   }
+  if (/target closed|page\.capturescreenshot|protocol error/i.test(message)) {
+    return "The page closed while the capture worker was taking a screenshot. Try again, or remove that URL from the batch if it keeps happening.";
+  }
   if (/fetch failed|networkerror|failed to fetch/i.test(message)) {
     return "Could not reach the HypeIt API. Check the API deployment and CORS settings.";
   }

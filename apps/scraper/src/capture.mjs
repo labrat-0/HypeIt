@@ -56,6 +56,14 @@ function shortError(err) {
   return msg.length > 220 ? `${msg.slice(0, 217)}...` : msg;
 }
 
+function friendlyCaptureFailure(err) {
+  const msg = shortError(err);
+  if (/target closed|page\.capturescreenshot|protocol error/i.test(msg)) {
+    return new Error("capture worker lost the page while taking the screenshot");
+  }
+  return err instanceof Error ? err : new Error(msg);
+}
+
 function logCapture(event, fields = {}) {
   console.log(JSON.stringify({ scope: "capture", event, ...fields }));
 }
@@ -305,7 +313,16 @@ async function captureOnce(url, { id, started, setBrowser }) {
       mark("screenshot:start", { viewport: name });
       await page.setViewport(vp);
       await settleViewport(page);
-      shots[name] = await page.screenshot({ type: "png" }); // viewport only
+      try {
+        shots[name] = await page.screenshot({ type: "png" }); // viewport only
+      } catch (err) {
+        if (name === "desktop" && shots.mobile) {
+          mark("screenshot:fallback", { viewport: name, error: shortError(err) });
+          shots.desktop = shots.mobile;
+          continue;
+        }
+        throw friendlyCaptureFailure(err);
+      }
       mark("screenshot:done", { viewport: name, bytes: shots[name].length });
     }
     mark("done", { captureMs: Date.now() - t0 });
