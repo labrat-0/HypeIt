@@ -4,12 +4,15 @@
 
 import { Canvas, Rect, FabricImage, Gradient, Textbox, Shadow, Circle, filters } from "fabric";
 
-// Target platforms. The compositor re-centers the device frame mathematically
-// from these dimensions, so adding a size needs no layout code.
+// Target platforms. Beyond dimensions, each carries layout tuning so the output
+// is composed for that platform's conventions — not one layout naively scaled.
+//   deviceH    fraction of canvas height the device occupies (breathing room)
+//   titleSize  title font size
+//   titleAlign "left" (landscape, title in a corner) | "center" (square)
 export const PLATFORMS = {
-  twitter: { width: 1600, height: 900, label: "Twitter · 16:9" },
-  producthunt: { width: 1600, height: 800, label: "Product Hunt · 2:1" },
-  instagram: { width: 1200, height: 1200, label: "Instagram · 1:1" },
+  twitter: { width: 1600, height: 900, label: "Twitter · 16:9", deviceH: 0.82, titleSize: 36, titleAlign: "left" },
+  producthunt: { width: 1600, height: 800, label: "Product Hunt · 2:1", deviceH: 0.78, titleSize: 40, titleAlign: "left" },
+  instagram: { width: 1200, height: 1200, label: "Instagram · 1:1", deviceH: 0.66, titleSize: 46, titleAlign: "center" },
 } as const;
 
 export type PlatformKey = keyof typeof PLATFORMS;
@@ -47,7 +50,8 @@ async function loadImage(dataUrl: string): Promise<FabricImage> {
 
 export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise<void> {
   canvas.clear();
-  const { width: W, height: H } = PLATFORMS[opts.platform];
+  const plat = PLATFORMS[opts.platform];
+  const { width: W, height: H } = plat;
   canvas.setDimensions({ width: W, height: H }); // resize per platform
 
   // Background gradient.
@@ -71,19 +75,22 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   const imgW = img.width ?? 780;
   const imgH = img.height ?? 1688;
   if (opts.frame === "isolate" && opts.crop)
-    await drawIsolate(canvas, opts.screenshot, img, imgW, imgH, W, H, opts.crop);
-  else if (opts.frame === "browser") drawBrowser(canvas, img, imgW, imgH, W, H);
-  else drawPhone(canvas, img, imgW / imgH, imgW, W, H);
+    await drawIsolate(canvas, opts.screenshot, img, imgW, imgH, W, H, opts.crop, plat.deviceH);
+  else if (opts.frame === "browser") drawBrowser(canvas, img, imgW, imgH, W, H, plat.deviceH);
+  else drawPhone(canvas, img, imgW / imgH, imgW, W, H, plat.deviceH);
 
-  // Title, top-left. Width-capped Textbox so long titles wrap instead of
-  // overflowing into the logo / off-canvas.
+  // Title — left-cornered for landscape, centered for square. Width-capped
+  // Textbox so long titles wrap instead of overflowing.
   if (opts.title) {
+    const centered = plat.titleAlign === "center";
     canvas.add(
       new Textbox(opts.title.slice(0, 90), {
-        left: 56,
+        left: centered ? W / 2 : 56,
         top: 48,
-        width: Math.round(W * 0.6),
-        fontSize: 36,
+        originX: centered ? "center" : "left",
+        textAlign: centered ? "center" : "left",
+        width: Math.round(W * (centered ? 0.86 : 0.6)),
+        fontSize: plat.titleSize,
         lineHeight: 1.1,
         fontFamily: "ui-monospace, monospace",
         fontWeight: "600",
@@ -111,8 +118,8 @@ const dropShadow = () =>
   new Shadow({ color: "rgba(0,0,0,0.55)", blur: 60, offsetX: 0, offsetY: 30 });
 
 // Portrait phone: rounded bezel + screenshot clipped to the rounded screen.
-function drawPhone(canvas: Canvas, img: FabricImage, shotAspect: number, imgW: number, W: number, H: number) {
-  const screenH = Math.round(H * 0.82);
+function drawPhone(canvas: Canvas, img: FabricImage, shotAspect: number, imgW: number, W: number, H: number, heightFrac: number) {
+  const screenH = Math.round(H * heightFrac);
   const screenW = Math.round(screenH * shotAspect);
   const pad = 14;
   const radius = 52;
@@ -140,14 +147,15 @@ function drawPhone(canvas: Canvas, img: FabricImage, shotAspect: number, imgW: n
 }
 
 // Landscape browser window: title-bar with traffic-light dots + screenshot below.
-function drawBrowser(canvas: Canvas, img: FabricImage, imgW: number, imgH: number, W: number, H: number) {
+function drawBrowser(canvas: Canvas, img: FabricImage, imgW: number, imgH: number, W: number, H: number, heightFrac: number) {
   const bar = 44;
   const radius = 22;
+  const maxH = H * (heightFrac + 0.06);
   const winW = Math.round(W * 0.84);
   const contentH = Math.round((winW * imgH) / imgW);
   const winH = contentH + bar;
-  // Fit within canvas height if the page is very tall.
-  const fit = winH > H * 0.88 ? (H * 0.88) / winH : 1;
+  // Fit within the platform's height budget if the page is very tall.
+  const fit = winH > maxH ? maxH / winH : 1;
   const fw = Math.round(winW * fit);
   const fh = Math.round(winH * fit);
   const fbar = Math.round(bar * fit);
@@ -186,7 +194,7 @@ function drawBrowser(canvas: Canvas, img: FabricImage, imgW: number, imgH: numbe
 // chosen region — the "macro feature shot". crop is normalized (0..1).
 async function drawIsolate(
   canvas: Canvas, dataUrl: string, card: FabricImage,
-  imgW: number, imgH: number, W: number, H: number, crop: Crop
+  imgW: number, imgH: number, W: number, H: number, crop: Crop, heightFrac: number
 ) {
   // Background: cover-fit the full shot, blur + dark scrim for focus.
   const bg = await loadImage(dataUrl);
@@ -203,7 +211,7 @@ async function drawIsolate(
   // Foreground: crop the region via Fabric's cropX/cropY + sized width/height.
   const cw = Math.max(8, Math.round(crop.w * imgW));
   const ch = Math.max(8, Math.round(crop.h * imgH));
-  const scale = Math.min((W * 0.72) / cw, (H * 0.74) / ch);
+  const scale = Math.min((W * 0.72) / cw, (H * (heightFrac + 0.08)) / ch);
   const dispW = cw * scale;
   const dispH = ch * scale;
   const left = (W - dispW) / 2;
