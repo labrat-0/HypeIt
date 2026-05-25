@@ -268,7 +268,10 @@ export default function App() {
         <aside className={`hidden lg:block w-64 space-y-4 overflow-y-auto max-h-[calc(100vh-300px)] ${
           isReady ? "" : "opacity-40 pointer-events-none"
         }`}>
-          <Controls />
+          {/* Call as a function, NOT <Controls /> — rendering it as a child
+              component remounts the whole panel each keystroke and steals input
+              focus (mobile keyboard closes). Inlining keeps element identity. */}
+          {Controls()}
         </aside>
 
         {/* Mobile Controls Modal */}
@@ -285,7 +288,7 @@ export default function App() {
                     ✕
                   </button>
                 </div>
-                <Controls />
+                {Controls()}
               </div>
             </div>
           </div>

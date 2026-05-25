@@ -13,28 +13,28 @@ const VIEWPORTS = {
 // shot. Aborting these is the biggest capture-speed lever on marketing pages.
 const BLOCK_HOSTS = /(google-analytics|googletagmanager|doubleclick|google-ads|googlesyndication|googleadservices|facebook\.net|connect\.facebook|hotjar|segment\.(io|com)|mixpanel|amplitude|fullstory|intercom|drift|clarity\.ms|sentry\.io|datadoghq|cdn\.heapanalytics|stats\.g|analytics\.|pixel\.|tiktok|snapchat|bat\.bing|ads-twitter|cookielaw|onetrust|usercentrics)/i;
 
-let browserPromise = null;
-
-// Single shared browser. Relaunch if it died (Fly machine resume, crash, etc.).
-async function getBrowser() {
-  if (browserPromise) {
-    const b = await browserPromise;
-    if (b.connected) return b;
-    browserPromise = null;
-  }
-  browserPromise = puppeteer.launch({
+// Fresh browser PER capture. Captures are serialized (concurrency=1), so there's
+// no win from sharing — and a shared browser that wedges on one bad/JS-heavy site
+// poisons every capture after it. Isolation kills the cascade outright.
+async function launchBrowser() {
+  return puppeteer.launch({
     headless: true,
     args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"],
+    protocolTimeout: 60_000, // a hung devtools call can't block forever
   });
-  return browserPromise;
 }
 
-export async function closeBrowser() {
-  if (!browserPromise) return;
-  const b = await browserPromise.catch(() => null);
-  browserPromise = null;
-  if (b) await b.close().catch(() => {});
+// Tear down a per-capture browser. close() can itself hang on a wedged Chromium,
+// so race it and SIGKILL the process as a backstop — guarantees memory is freed
+// and the next capture starts clean.
+async function killBrowser(browser) {
+  if (!browser) return;
+  await Promise.race([browser.close().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
+  try { browser.process()?.kill("SIGKILL"); } catch { /* already gone */ }
 }
+
+// Kept for the server's SIGTERM handler — no shared browser to close anymore.
+export async function closeBrowser() {}
 
 // Runs in the page. Best-effort brand extraction — heuristic by design; paired
 // with manual override in the UI, so "reasonable" beats "perfect".
@@ -145,7 +145,7 @@ async function captureOnce(url) {
   try { host = new URL(url).hostname.replace(/^www\./, ""); }
   catch { throw new Error("invalid url"); }
 
-  const browser = await getBrowser();
+  const browser = await launchBrowser();
   const page = await browser.newPage();
   // Single nav attempt with a 30s ceiling. Realistic UA cuts bot-challenge
   // friction when capturing from a datacenter IP.
@@ -198,7 +198,7 @@ async function captureOnce(url) {
     }
     return { url, host, ms: Date.now() - t0, brand, shots };
   } finally {
-    await page.close().catch(() => {});
+    await killBrowser(browser); // always kill — per-capture, no shared state
   }
 }
 
@@ -208,15 +208,15 @@ async function captureOnce(url) {
 export async function capture(url) {
   let timer;
   try {
+    // 45s ceiling leaves margin under the API's 90s fetch timeout. captureOnce
+    // owns + kills its browser in finally, so a timeout here can't poison the
+    // next capture even though the rejected promise runs on detached.
     return await Promise.race([
       captureOnce(url),
       new Promise((_, rej) => {
-        timer = setTimeout(() => rej(new Error("capture timed out")), 55_000);
+        timer = setTimeout(() => rej(new Error("capture timed out")), 45_000);
       }),
     ]);
-  } catch (err) {
-    if (String(err.message || err).includes("timed out")) await closeBrowser().catch(() => {});
-    throw err;
   } finally {
     clearTimeout(timer);
   }
