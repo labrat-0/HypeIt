@@ -68,6 +68,13 @@ const MOTION_TEMPLATES: { name: string; motion: BgMotion; background: BgStyle; e
   { name: "Sweep", motion: "sweep", background: "gradient", effect: "slide", intensity: 0.65 },
   { name: "Grain", motion: "grain", background: "grid", effect: "pulse", intensity: 0.45, colors: ["#111827", "#020617"] },
 ];
+const HYPE_PALETTES = [
+  { name: "Volt", accent: "#facc15", ink: "#111827", soft: "#ffffff" },
+  { name: "Coral", accent: "#fb7185", ink: "#ffffff", soft: "#111827" },
+  { name: "Mint", accent: "#34d399", ink: "#052e2b", soft: "#ffffff" },
+  { name: "Sky", accent: "#38bdf8", ink: "#082f49", soft: "#ffffff" },
+  { name: "Plum", accent: "#c084fc", ink: "#1e102f", soft: "#ffffff" },
+];
 
 function rgbParts(c: string): [number, number, number] {
   if (c.startsWith("#")) {
@@ -183,17 +190,17 @@ export default function App() {
     const dark = luma(rgbParts(accent)) > 0.62 ? "#09090b" : "#fafafa";
     return { accent, dark };
   }
-  function addHypeLayer(kind: HypeLayerKind, text?: string) {
+  function makeHypeLayer(kind: HypeLayerKind, text: string | undefined, patch: Partial<HypeLayer> = {}): HypeLayer {
     const { accent, dark } = layerColors();
     const defaults: Record<HypeLayerKind, Partial<HypeLayer>> = {
-      headline: { text: text || primary?.brand.title || title || "Launch-ready in minutes", x: 0.5, y: 0.15, size: 0.9, color: "#ffffff", bgColor: accent },
-      cta: { text: text || "Get it now", x: 0.78, y: 0.84, size: 1, color: dark, bgColor: accent },
-      emoji: { text: text || "🔥", x: 0.18, y: 0.22, size: 1, color: "#ffffff", bgColor: accent },
-      arrow: { text: text || "↗", x: 0.72, y: 0.26, size: 1, color: accent, bgColor: accent },
-      badge: { text: text || "NEW", x: 0.22, y: 0.78, size: 1, color: dark, bgColor: accent },
-      price: { text: text || "$19", x: 0.78, y: 0.18, size: 1, color: dark, bgColor: accent },
+      headline: { text: text || primary?.brand.title || title || "Launch-ready in minutes", x: 0.5, y: 0.14, size: 0.86, color: "#ffffff", bgColor: accent },
+      cta: { text: text || "Get it now", x: 0.76, y: 0.83, size: 0.92, color: dark, bgColor: accent },
+      emoji: { text: text || "🔥", x: 0.18, y: 0.22, size: 0.9, color: "#ffffff", bgColor: accent },
+      arrow: { text: text || "↘", x: 0.28, y: 0.31, size: 0.95, color: accent, bgColor: accent },
+      badge: { text: text || "NEW", x: 0.22, y: 0.78, size: 0.88, color: dark, bgColor: accent },
+      price: { text: text || "$19", x: 0.78, y: 0.19, size: 0.9, color: dark, bgColor: accent },
     };
-    const layer: HypeLayer = {
+    return {
       id: crypto.randomUUID(),
       kind,
       text: defaults[kind].text ?? "Hype",
@@ -203,9 +210,44 @@ export default function App() {
       color: defaults[kind].color ?? "#ffffff",
       bgColor: defaults[kind].bgColor ?? accent,
       opacity: 1,
+      ...patch,
     };
+  }
+  function addHypeLayer(kind: HypeLayerKind, text?: string) {
+    const layer = makeHypeLayer(kind, text);
     setHypeLayers((cur) => [...cur, layer]);
     setSelectedLayerId(layer.id);
+  }
+  function applyLayerTemplate(template: "launch" | "sale" | "feature" | "social" | "premium", palette = HYPE_PALETTES[0]) {
+    const headlineText = primary?.brand.title || title || "Built for launch";
+    const templateLayers: HypeLayer[] = template === "launch" ? [
+      makeHypeLayer("badge", "NEW DROP", { x: 0.22, y: 0.18, size: 0.82, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("headline", headlineText, { x: 0.5, y: 0.13, size: 0.76, color: palette.soft }),
+      makeHypeLayer("arrow", "↘", { x: 0.3, y: 0.34, size: 0.9, color: palette.accent }),
+      makeHypeLayer("cta", "Try it now", { x: 0.77, y: 0.84, size: 0.88, bgColor: palette.accent, color: palette.ink }),
+    ] : template === "sale" ? [
+      makeHypeLayer("badge", "LIMITED", { x: 0.2, y: 0.2, size: 0.85, bgColor: "#ef4444", color: "#ffffff" }),
+      makeHypeLayer("price", "$19", { x: 0.78, y: 0.2, size: 1.08, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("headline", "Launch deal is live", { x: 0.5, y: 0.84, size: 0.68, color: palette.soft }),
+      makeHypeLayer("cta", "Get the deal", { x: 0.76, y: 0.74, size: 0.82, bgColor: palette.accent, color: palette.ink }),
+    ] : template === "feature" ? [
+      makeHypeLayer("badge", "FEATURED", { x: 0.23, y: 0.78, size: 0.82, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("arrow", "↗", { x: 0.7, y: 0.28, size: 0.9, color: palette.accent }),
+      makeHypeLayer("headline", "Your best feature, framed", { x: 0.48, y: 0.12, size: 0.7, color: palette.soft }),
+      makeHypeLayer("cta", "See why", { x: 0.78, y: 0.83, size: 0.82, bgColor: palette.accent, color: palette.ink }),
+    ] : template === "social" ? [
+      makeHypeLayer("emoji", "✨", { x: 0.17, y: 0.19, size: 0.85, color: palette.accent }),
+      makeHypeLayer("badge", "SHARE THIS", { x: 0.78, y: 0.2, size: 0.78, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("headline", "Made to post fast", { x: 0.5, y: 0.83, size: 0.72, color: palette.soft }),
+      makeHypeLayer("cta", "Post it", { x: 0.24, y: 0.74, size: 0.78, bgColor: palette.accent, color: palette.ink }),
+    ] : [
+      makeHypeLayer("badge", "PRO", { x: 0.2, y: 0.2, size: 0.8, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("headline", "Premium product moment", { x: 0.5, y: 0.12, size: 0.72, color: palette.soft }),
+      makeHypeLayer("price", "$49", { x: 0.78, y: 0.78, size: 0.94, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("cta", "Upgrade now", { x: 0.25, y: 0.82, size: 0.82, bgColor: palette.accent, color: palette.ink }),
+    ];
+    setHypeLayers(templateLayers);
+    setSelectedLayerId(templateLayers[templateLayers.length - 1]?.id ?? null);
   }
   function updateHypeLayer(id: string, patch: Partial<HypeLayer>) {
     setHypeLayers((cur) => cur.map((layer) => (layer.id === id ? { ...layer, ...patch } : layer)));
@@ -588,17 +630,34 @@ export default function App() {
 
     return (
       <PanelSection title="Hype Layers ✦" defaultOpen>
-        <div className="grid grid-cols-2 gap-1">
-          <button onClick={() => addHypeLayer("cta", "Get it now")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">Get it now</button>
-          <button onClick={() => addHypeLayer("headline", primary?.brand.title || title || "Built for launch")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">Site headline</button>
-          <button onClick={() => addHypeLayer("badge", "NEW")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">New badge</button>
-          <button onClick={() => addHypeLayer("badge", "LIMITED")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">Limited offer</button>
-          <button onClick={() => addHypeLayer("headline", "Built for launch")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">Built for launch</button>
-          <button onClick={() => addHypeLayer("price", "$19")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">Price tag</button>
+        <div>
+          <label className="mb-2 block text-xs text-zinc-600">Layout templates</label>
+          <div className="grid grid-cols-2 gap-1">
+            <button onClick={() => applyLayerTemplate("launch", HYPE_PALETTES[0])} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-2 text-left text-xs text-zinc-300 hover:border-zinc-600">Launch Stack</button>
+            <button onClick={() => applyLayerTemplate("sale", HYPE_PALETTES[1])} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-2 text-left text-xs text-zinc-300 hover:border-zinc-600">Sale Drop</button>
+            <button onClick={() => applyLayerTemplate("feature", HYPE_PALETTES[2])} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-2 text-left text-xs text-zinc-300 hover:border-zinc-600">Feature Callout</button>
+            <button onClick={() => applyLayerTemplate("social", HYPE_PALETTES[3])} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-2 text-left text-xs text-zinc-300 hover:border-zinc-600">Social Blast</button>
+            <button onClick={() => applyLayerTemplate("premium", HYPE_PALETTES[4])} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-2 text-left text-xs text-zinc-300 hover:border-zinc-600">Premium</button>
+            <button onClick={() => setHypeLayers([])} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-2 text-left text-xs text-zinc-500 hover:border-zinc-600 hover:text-zinc-200">Clear</button>
+          </div>
         </div>
 
         <div>
-          <label className="mb-1 block text-xs text-zinc-600">Layer type</label>
+          <label className="mb-2 block text-xs text-zinc-600">Palette templates</label>
+          <div className="grid grid-cols-5 gap-1">
+            {HYPE_PALETTES.map((palette) => (
+              <button key={palette.name} onClick={() => {
+                if (hypeLayers.length === 0) applyLayerTemplate("launch", palette);
+                else setHypeLayers((cur) => cur.map((layer) => ({ ...layer, bgColor: ["cta", "badge", "price"].includes(layer.kind) ? palette.accent : layer.bgColor, color: layer.kind === "headline" ? palette.soft : ["cta", "badge", "price"].includes(layer.kind) ? palette.ink : palette.accent })));
+              }} className="rounded border border-zinc-800 bg-zinc-950 p-1 hover:border-zinc-500" title={palette.name}>
+                <span className="block h-5 rounded" style={{ background: palette.accent }} />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="border-t border-zinc-900 pt-3">
+          <label className="mb-1 block text-xs text-zinc-600">Add one layer</label>
           <div className="grid grid-cols-3 gap-1">
             {(["headline", "cta", "emoji", "arrow", "badge", "price"] as HypeLayerKind[]).map((kind) => (
               <button key={kind} onClick={() => addHypeLayer(kind)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] capitalize text-zinc-400 hover:border-zinc-600 hover:text-zinc-100">
