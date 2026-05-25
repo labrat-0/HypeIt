@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
-import { capture, recordExport, fetchFavicon, type CaptureResult } from "./lib/api";
-import { createStudio, renderMockup, exportPng, PLATFORMS, type PlatformKey, type FrameKind, type Crop } from "./lib/mockup";
+import { capture, fetchFavicon, type CaptureResult } from "./lib/api";
+import { createStudio, renderMockup, PLATFORMS, type PlatformKey, type FrameKind, type Crop, type BgStyle } from "./lib/mockup";
 import { SelectionOverlay } from "./components/SelectionOverlay";
+import { CaptureLoader } from "./components/CaptureLoader";
+import { ShareBar } from "./components/ShareBar";
 
 type Status = "idle" | "capturing" | "ready" | "error";
 type LogoPosition = { x: number; y: number; scale: number; opacity: number };
@@ -52,6 +54,10 @@ export default function App() {
   const [platform, setPlatform] = useState<PlatformKey>("twitter");
   const [frame, setFrame] = useState<FrameKind>("phone");
   const [crop, setCrop] = useState<Crop>({ x: 0.3, y: 0.25, w: 0.4, h: 0.3 });
+  const [background, setBackground] = useState<BgStyle>("gradient");
+  const [deviceShadow, setDeviceShadow] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const [titlePos, setTitlePos] = useState<"top" | "bottom">("top");
   const [showControls, setShowControls] = useState(false);
 
   useEffect(() => {
@@ -65,8 +71,11 @@ export default function App() {
   useEffect(() => {
     if (status !== "ready" || !result || !studio.current) return;
     const screenshot = frame === "phone" ? result.shots.mobile : result.shots.desktop;
-    renderMockup(studio.current, { screenshot, colors, title, logo, logoPos, titleShadow, platform, frame, crop });
-  }, [status, result, colors, title, logo, logoPos, titleShadow, platform, frame, crop]);
+    renderMockup(studio.current, {
+      screenshot, colors, title, logo, logoPos, titleShadow, platform, frame, crop,
+      background, deviceShadow, zoom, titlePos,
+    });
+  }, [status, result, colors, title, logo, logoPos, titleShadow, platform, frame, crop, background, deviceShadow, zoom, titlePos]);
 
   async function onCapture() {
     if (!/^https?:\/\//i.test(url)) {
@@ -100,12 +109,6 @@ export default function App() {
     const reader = new FileReader();
     reader.onload = () => setLogo(reader.result as string);
     reader.readAsDataURL(file);
-  }
-
-  async function onExport() {
-    if (!studio.current || !result) return;
-    await recordExport();
-    exportPng(studio.current, `hypeit-${result.host}-${platform}.png`);
   }
 
   const isReady = status === "ready";
@@ -160,7 +163,13 @@ export default function App() {
           {isReady && frame === "isolate" && result && (
             <SelectionOverlay src={result.shots.desktop} crop={crop} onChange={setCrop} />
           )}
-          <div className="max-w-full lg:max-w-3xl max-h-[50vh] lg:max-h-[70vh] overflow-auto mx-auto w-full">
+          {status === "capturing" && (
+            <div className="max-w-full lg:max-w-3xl mx-auto w-full">
+              <CaptureLoader tick={tick} />
+            </div>
+          )}
+          {/* Canvas stays mounted (Fabric owns the node); hidden while capturing. */}
+          <div className={`max-w-full lg:max-w-3xl max-h-[50vh] lg:max-h-[70vh] overflow-auto mx-auto w-full ${status === "capturing" ? "hidden" : ""}`}>
             <div className="bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
               <canvas ref={canvasEl} />
               {status === "idle" && (
@@ -350,31 +359,72 @@ export default function App() {
           </div>
         )}
 
-        {/* Title Shadow */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Title Shadow</label>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.1"
-            value={titleShadow}
-            onChange={(e) => setTitleShadow(parseFloat(e.target.value))}
-            className="w-full"
-          />
-          <span className="text-xs text-zinc-600">{(titleShadow * 100).toFixed(0)}% intensity</span>
+        {/* Layout */}
+        <div className="border-t border-zinc-800 pt-4">
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Backdrop</label>
+          <div className="grid grid-cols-3 gap-1">
+            {(["gradient", "solid", "radial"] as BgStyle[]).map((b) => (
+              <button
+                key={b}
+                onClick={() => setBackground(b)}
+                className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
+                  background === b
+                    ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
+                    : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                }`}
+              >
+                {b}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Export */}
-        <button
-          onClick={() => {
-            onExport();
-            setShowControls(false);
-          }}
-          className="w-full bg-zinc-100 text-zinc-950 rounded-md py-2 text-sm font-semibold hover:bg-white transition mt-4"
-        >
-          Export PNG
-        </button>
+        {/* Title position */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Title Position</label>
+          <div className="grid grid-cols-2 gap-1">
+            {(["top", "bottom"] as const).map((p) => (
+              <button
+                key={p}
+                onClick={() => setTitlePos(p)}
+                className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
+                  titlePos === p
+                    ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
+                    : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Effects sliders */}
+        <div className="space-y-3">
+          <div>
+            <label className="text-xs text-zinc-600 block mb-1">Device size</label>
+            <input type="range" min="0.7" max="1.15" step="0.05" value={zoom}
+              onChange={(e) => setZoom(parseFloat(e.target.value))} className="w-full" />
+            <span className="text-xs text-zinc-600">{(zoom * 100).toFixed(0)}%</span>
+          </div>
+          <div>
+            <label className="text-xs text-zinc-600 block mb-1">Device shadow</label>
+            <input type="range" min="0" max="1" step="0.1" value={deviceShadow}
+              onChange={(e) => setDeviceShadow(parseFloat(e.target.value))} className="w-full" />
+            <span className="text-xs text-zinc-600">{(deviceShadow * 100).toFixed(0)}%</span>
+          </div>
+          <div>
+            <label className="text-xs text-zinc-600 block mb-1">Title shadow</label>
+            <input type="range" min="0" max="1" step="0.1" value={titleShadow}
+              onChange={(e) => setTitleShadow(parseFloat(e.target.value))} className="w-full" />
+            <span className="text-xs text-zinc-600">{(titleShadow * 100).toFixed(0)}%</span>
+          </div>
+        </div>
+
+        {/* Share + export */}
+        <div className="border-t border-zinc-800 pt-4">
+          <ShareBar canvas={studio.current} title={title} host={result?.host ?? "site"} />
+        </div>
       </>
     );
   }
