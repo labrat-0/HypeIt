@@ -5,6 +5,7 @@ import { createStudio, renderMockup, exportPng, PLATFORMS, type PlatformKey, typ
 import { SelectionOverlay } from "./components/SelectionOverlay";
 
 type Status = "idle" | "capturing" | "ready" | "error";
+type LogoPosition = { x: number; y: number; scale: number; opacity: number };
 
 function rgbParts(c: string): [number, number, number] {
   if (c.startsWith("#")) {
@@ -19,14 +20,18 @@ const luma = ([r, g, b]: [number, number, number]) => (0.299 * r + 0.587 * g + 0
 const toRgb = ([r, g, b]: number[]) => `rgb(${r | 0}, ${g | 0}, ${b | 0})`;
 const scale = (p: [number, number, number], f: number) => p.map((v) => Math.max(0, Math.min(255, v * f))) as unknown as number[];
 
-// Brand-matching gradient: dominant color -> a darkened variant of itself.
-// Always contrasty (fixes washed-out light palettes), reads as intentional.
 function pickColors(palette: string[]): [string, string] {
   const base = rgbParts(palette[0] ?? "#27272a");
-  // Light brands: lift slightly then drop to a deep shade for depth.
   const top = luma(base) > 0.7 ? toRgb(scale(base, 0.85)) : palette[0] ?? "#27272a";
   const bottom = toRgb(scale(base, luma(base) > 0.5 ? 0.35 : 0.45));
   return [top, bottom];
+}
+
+function toHex(c: string): string {
+  if (c.startsWith("#")) return c.slice(0, 7);
+  const m = c.match(/\d+/g);
+  if (!m || m.length < 3) return "#000000";
+  return "#" + m.slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join("");
 }
 
 export default function App() {
@@ -42,11 +47,13 @@ export default function App() {
   const [colors, setColors] = useState<[string, string]>(["#27272a", "#09090b"]);
   const [title, setTitle] = useState("");
   const [logo, setLogo] = useState<string | null>(null);
+  const [logoPos, setLogoPos] = useState<LogoPosition>({ x: 0, y: 0, scale: 1, opacity: 1 });
+  const [titleShadow, setTitleShadow] = useState(1);
   const [platform, setPlatform] = useState<PlatformKey>("twitter");
   const [frame, setFrame] = useState<FrameKind>("phone");
   const [crop, setCrop] = useState<Crop>({ x: 0.3, y: 0.25, w: 0.4, h: 0.3 });
+  const [showControls, setShowControls] = useState(false);
 
-  // Init Fabric studio once.
   useEffect(() => {
     if (canvasEl.current && !studio.current) studio.current = createStudio(canvasEl.current);
     return () => {
@@ -55,13 +62,11 @@ export default function App() {
     };
   }, []);
 
-  // Re-render mockup whenever inputs change.
   useEffect(() => {
     if (status !== "ready" || !result || !studio.current) return;
-    // Phone uses the portrait mobile shot; browser + isolate use the desktop shot.
     const screenshot = frame === "phone" ? result.shots.mobile : result.shots.desktop;
-    renderMockup(studio.current, { screenshot, colors, title, logo, platform, frame, crop });
-  }, [status, result, colors, title, logo, platform, frame, crop]);
+    renderMockup(studio.current, { screenshot, colors, title, logo, logoPos, titleShadow, platform, frame, crop });
+  }, [status, result, colors, title, logo, logoPos, titleShadow, platform, frame, crop]);
 
   async function onCapture() {
     if (!/^https?:\/\//i.test(url)) {
@@ -79,8 +84,6 @@ export default function App() {
       setTitle(r.brand.title || "");
       setLogo(null);
       setStatus("ready");
-      // Best-effort auto-fill logo from the best raster favicon (SVG skipped —
-      // Fabric needs raster to composite cleanly). Manual upload overrides.
       const fav =
         r.brand.favicons.find((f) => /\.(png|jpe?g|webp)(\?|$)/i.test(f.href)) ||
         r.brand.favicons.find((f) => !/\.svg/i.test(f.href));
@@ -101,46 +104,60 @@ export default function App() {
 
   async function onExport() {
     if (!studio.current || !result) return;
-    await recordExport(); // Phase 2: server credit gate happens here
+    await recordExport();
     exportPng(studio.current, `hypeit-${result.host}-${platform}.png`);
   }
 
+  const isReady = status === "ready";
+
   return (
-    <div className="min-h-screen px-4 py-8 max-w-6xl mx-auto">
-      <header className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Hype<span className="text-zinc-500">It</span>
-        </h1>
-        <p className="text-zinc-500 text-sm mt-1">Don't just ship it. HypeIt.</p>
+    <div className="min-h-screen flex flex-col pb-16">
+      {/* Header */}
+      <header className="border-b border-zinc-800 px-4 py-4 sticky top-0 bg-zinc-950/95 backdrop-blur z-40">
+        <div className="max-w-7xl mx-auto flex items-center justify-between">
+          <h1 className="text-3xl font-semibold tracking-tight">
+            Hype<span className="text-zinc-500">It</span>
+          </h1>
+          <button
+            onClick={() => setShowControls(!showControls)}
+            className="lg:hidden text-zinc-400 hover:text-zinc-200 p-1"
+            title="Toggle controls"
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+        </div>
       </header>
 
-      <div className="flex gap-2 mb-6">
-        <input
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && onCapture()}
-          placeholder="https://your-deployed-site.com"
-          className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm
-                     placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
-        />
-        <button
-          onClick={onCapture}
-          disabled={status === "capturing"}
-          className="bg-zinc-100 text-zinc-950 rounded-md px-5 py-2 text-sm font-semibold
-                     hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {status === "capturing" ? `capturing… ${tick}` : "HypeIt"}
-        </button>
+      {/* URL Input */}
+      <div className="border-b border-zinc-800 px-4 py-4 bg-zinc-900/40">
+        <div className="max-w-7xl mx-auto flex gap-2">
+          <input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && onCapture()}
+            placeholder="https://your-deployed-site.com"
+            className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm
+                       placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
+          />
+          <button
+            onClick={onCapture}
+            disabled={status === "capturing"}
+            className="bg-zinc-100 text-zinc-950 rounded-md px-5 py-2 text-sm font-semibold
+                       hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+          >
+            {status === "capturing" ? `capturing…` : "HypeIt"}
+          </button>
+        </div>
+        {status === "error" && <p className="text-red-400 text-xs mt-3 max-w-7xl mx-auto">⚠ {error}</p>}
       </div>
 
-      {status === "error" && <p className="text-red-400 text-sm mb-4">⚠ {error}</p>}
-
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_220px] gap-6">
-        {/* Canvas — scaled down by CSS, exports at full 1600×900 ×2. */}
-        {/* Overlay is a sibling ABOVE the Fabric-managed canvas div — never
-            inserted as a sibling of the canvas node itself (Fabric moves it). */}
-        <div className="space-y-3">
-          {status === "ready" && frame === "isolate" && result && (
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col lg:flex-row px-4 py-6 max-w-7xl mx-auto w-full gap-6">
+        {/* Canvas */}
+        <div className="flex-1 min-w-0 space-y-3">
+          {isReady && frame === "isolate" && result && (
             <SelectionOverlay src={result.shots.desktop} crop={crop} onChange={setCrop} />
           )}
           <div className="bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
@@ -153,108 +170,210 @@ export default function App() {
           </div>
         </div>
 
-        {/* Controls */}
-        <aside className={`space-y-5 ${status === "ready" ? "" : "opacity-40 pointer-events-none"}`}>
-          <div>
-            <label className="block text-xs text-zinc-500 mb-1">Platform</label>
-            <div className="space-y-1">
-              {(Object.keys(PLATFORMS) as PlatformKey[]).map((k) => (
-                <button
-                  key={k}
-                  onClick={() => setPlatform(k)}
-                  className={`w-full text-left text-xs rounded px-2 py-1.5 border ${
-                    platform === k
-                      ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
-                      : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
-                  }`}
-                >
-                  {PLATFORMS[k].label}
-                </button>
-              ))}
+        {/* Controls — Desktop Sidebar */}
+        <aside className={`hidden lg:block w-64 space-y-4 overflow-y-auto max-h-[calc(100vh-300px)] ${
+          isReady ? "" : "opacity-40 pointer-events-none"
+        }`}>
+          <Controls />
+        </aside>
+
+        {/* Mobile Controls Modal */}
+        {showControls && (
+          <div className="fixed inset-0 bg-black/50 z-50 lg:hidden" onClick={() => setShowControls(false)}>
+            <div className="absolute bottom-0 left-0 right-0 bg-zinc-950 border-t border-zinc-800 rounded-t-lg max-h-[75vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+              <div className="p-4 space-y-4">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-sm font-semibold text-zinc-100">Studio Controls</h2>
+                  <button
+                    onClick={() => setShowControls(false)}
+                    className="text-zinc-400 hover:text-zinc-200 text-lg w-6 h-6 flex items-center justify-center"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <Controls />
+              </div>
             </div>
           </div>
+        )}
+      </div>
 
-          <div>
-            <label className="block text-xs text-zinc-500 mb-1">Frame</label>
-            <div className="grid grid-cols-3 gap-1">
-              {(["phone", "browser", "isolate"] as FrameKind[]).map((f) => (
+      {/* Footer */}
+      <footer className="border-t border-zinc-800 px-4 py-6 bg-zinc-900/40 text-center text-xs text-zinc-600 mt-auto">
+        <p className="mb-2">
+          Hype<span className="text-zinc-300">It</span> — don't just ship it.
+        </p>
+        <p>
+          Presented by{" "}
+          <a href="https://ratlabs.tech" target="_blank" rel="noopener noreferrer" className="text-zinc-400 hover:text-zinc-200 underline">
+            ratlabs
+          </a>
+        </p>
+      </footer>
+    </div>
+  );
+
+  function Controls() {
+    return (
+      <>
+        {/* Platform */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Platform</label>
+          <div className="space-y-1">
+            {(Object.keys(PLATFORMS) as PlatformKey[]).map((k) => (
+              <button
+                key={k}
+                onClick={() => {
+                  setPlatform(k);
+                  setShowControls(false);
+                }}
+                className={`w-full text-left text-xs rounded px-2 py-1.5 border transition ${
+                  platform === k
+                    ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
+                    : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                }`}
+              >
+                {PLATFORMS[k].label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Frame */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Frame</label>
+          <div className="grid grid-cols-3 gap-1">
+            {(["phone", "browser", "isolate"] as FrameKind[]).map((f) => (
+              <button
+                key={f}
+                onClick={() => {
+                  setFrame(f);
+                  setShowControls(false);
+                }}
+                className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
+                  frame === f
+                    ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
+                    : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Title */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Title</label>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Enter mockup title"
+            className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
+          />
+        </div>
+
+        {/* Gradient */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Gradient Colors</label>
+          <div className="flex gap-2">
+            {[0, 1].map((i) => (
+              <input
+                key={i}
+                type="color"
+                value={toHex(colors[i])}
+                onChange={(e) => {
+                  const next = [...colors] as [string, string];
+                  next[i] = e.target.value;
+                  setColors(next);
+                }}
+                className="h-10 flex-1 bg-transparent cursor-pointer rounded border border-zinc-800"
+                title={i === 0 ? "Top color" : "Bottom color"}
+              />
+            ))}
+          </div>
+          {result && result.brand.dominantColors.length > 0 && (
+            <div className="flex gap-1 mt-3 flex-wrap">
+              {result.brand.dominantColors.map((c, i) => (
                 <button
-                  key={f}
-                  onClick={() => setFrame(f)}
-                  className={`text-xs rounded px-2 py-1.5 border capitalize ${
-                    frame === f
-                      ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
-                      : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
-                  }`}
-                >
-                  {f}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs text-zinc-500 mb-1">Title</label>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-sm"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs text-zinc-500 mb-1">Gradient</label>
-            <div className="flex gap-2">
-              {[0, 1].map((i) => (
-                <input
                   key={i}
-                  type="color"
-                  value={toHex(colors[i])}
-                  onChange={(e) => {
-                    const next = [...colors] as [string, string];
-                    next[i] = e.target.value;
-                    setColors(next);
-                  }}
-                  className="h-9 w-full bg-transparent cursor-pointer rounded border border-zinc-800"
+                  title={c}
+                  onClick={() => setColors([c, colors[1]])}
+                  className="h-6 w-6 rounded border border-zinc-700 hover:border-zinc-500 transition"
+                  style={{ background: c }}
                 />
               ))}
             </div>
-            {result && result.brand.dominantColors.length > 0 && (
-              <div className="flex gap-1 mt-2 flex-wrap">
-                {result.brand.dominantColors.map((c, i) => (
-                  <button
-                    key={i}
-                    title={c}
-                    onClick={() => setColors([c, colors[1]])}
-                    className="h-6 w-6 rounded border border-zinc-700"
-                    style={{ background: c }}
-                  />
-                ))}
-              </div>
-            )}
+          )}
+        </div>
+
+        {/* Logo */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Logo</label>
+          <input type="file" accept="image/*" onChange={onLogoFile} className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border file:border-zinc-800 file:text-xs file:bg-zinc-900 file:text-zinc-100 hover:file:border-zinc-600" />
+        </div>
+
+        {/* Logo Positioning */}
+        {logo && (
+          <div className="border-t border-zinc-800 pt-4 space-y-3">
+            <label className="block text-xs text-zinc-500 font-semibold">Logo Position & Scale</label>
+
+            <div>
+              <label className="text-xs text-zinc-600 block mb-1">Scale</label>
+              <input
+                type="range"
+                min="0.5"
+                max="2"
+                step="0.1"
+                value={logoPos.scale}
+                onChange={(e) => setLogoPos({ ...logoPos, scale: parseFloat(e.target.value) })}
+                className="w-full"
+              />
+              <span className="text-xs text-zinc-600">{(logoPos.scale * 100).toFixed(0)}%</span>
+            </div>
+
+            <div>
+              <label className="text-xs text-zinc-600 block mb-1">Opacity</label>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={logoPos.opacity}
+                onChange={(e) => setLogoPos({ ...logoPos, opacity: parseFloat(e.target.value) })}
+                className="w-full"
+              />
+              <span className="text-xs text-zinc-600">{(logoPos.opacity * 100).toFixed(0)}%</span>
+            </div>
           </div>
+        )}
 
-          <div>
-            <label className="block text-xs text-zinc-500 mb-1">Logo (optional)</label>
-            <input type="file" accept="image/*" onChange={onLogoFile} className="text-xs w-full" />
-          </div>
+        {/* Title Shadow */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Title Shadow</label>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.1"
+            value={titleShadow}
+            onChange={(e) => setTitleShadow(parseFloat(e.target.value))}
+            className="w-full"
+          />
+          <span className="text-xs text-zinc-600">{(titleShadow * 100).toFixed(0)}% intensity</span>
+        </div>
 
-          <button
-            onClick={onExport}
-            className="w-full bg-zinc-100 text-zinc-950 rounded-md py-2 text-sm font-semibold hover:bg-white"
-          >
-            Export PNG · {PLATFORMS[platform].label.split("· ")[1]}
-          </button>
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-// <input type=color> needs #rrggbb; convert rgb()/rgba() best-effort.
-function toHex(c: string): string {
-  if (c.startsWith("#")) return c.slice(0, 7);
-  const m = c.match(/\d+/g);
-  if (!m || m.length < 3) return "#000000";
-  return "#" + m.slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join("");
+        {/* Export */}
+        <button
+          onClick={() => {
+            onExport();
+            setShowControls(false);
+          }}
+          className="w-full bg-zinc-100 text-zinc-950 rounded-md py-2 text-sm font-semibold hover:bg-white transition mt-4"
+        >
+          Export PNG
+        </button>
+      </>
+    );
+  }
 }
