@@ -199,14 +199,45 @@ function drawHypeLayers(canvas: Canvas, layers: HypeLayer[], W: number, H: numbe
     const shadow = new Shadow({ color: "rgba(0,0,0,0.35)", blur: 18, offsetX: 0, offsetY: 8 });
 
     if (layer.kind === "headline") {
+      const fontSize = Math.round(58 * layer.size);
+      const width = W * 0.52;
+      const height = fontSize * 1.35;
+      canvas.add(new Rect({
+        left,
+        top,
+        originX: "center",
+        originY: "center",
+        width: width + 64,
+        height,
+        rx: 28,
+        ry: 28,
+        fill: "rgba(0,0,0,0.28)",
+        opacity: Math.min(0.86, opacity),
+        selectable: false,
+        evented: false,
+        shadow,
+      }));
+      canvas.add(new Rect({
+        left: left - width * 0.48,
+        top,
+        originX: "center",
+        originY: "center",
+        width: 8,
+        height: height * 0.58,
+        rx: 8,
+        ry: 8,
+        fill: layer.bgColor,
+        opacity,
+        selectable: false,
+        evented: false,
+      }));
       addLayerText(canvas, layer.text, left, top, {
-        width: W * 0.52,
-        fontSize: Math.round(58 * layer.size),
+        width,
+        fontSize,
         fontFamily: TITLE_FONTS.rounded,
         fontWeight: "800",
         fill: layer.color,
         opacity,
-        shadow,
       });
       continue;
     }
