@@ -32,6 +32,14 @@ const SOCIAL_LOGOS = [
     name: "LinkedIn",
     dataUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="18" fill="#0a66c2"/><path fill="#fff" d="M31 48h17v47H31V48Zm8.5-23c5.4 0 9.5 3.8 9.5 8.8 0 4.9-4.1 8.8-9.6 8.8S30 38.7 30 33.8C30 28.8 34.1 25 39.5 25ZM56 48h16v6.4h.2C74.4 50.3 80 47 87.6 47 104 47 107 57.8 107 71.8V95H90V74.4c0-4.9-.1-11.2-6.8-11.2-6.9 0-7.9 5.3-7.9 10.9V95H56V48Z"/></svg>`),
   },
+  {
+    name: "Facebook",
+    dataUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="24" fill="#1877f2"/><path fill="#fff" d="M74.5 67.4 77.6 48H59.1V35.4c0-5.3 2.6-10.5 10.9-10.5h8.4V8.4S70.8 7 63.5 7C48.3 7 38.4 16.2 38.4 32.9V48H21.6v19.4h16.8V114h20.7V67.4h15.4Z"/></svg>`),
+  },
+  {
+    name: "Reddit",
+    dataUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><circle cx="60" cy="60" r="60" fill="#ff4500"/><path fill="#fff" d="M96 58.5c0-5.5-4.5-10-10-10-2.6 0-5 1-6.8 2.7-4.7-3-11.1-4.9-18.2-5.2l3.1-14.7 10.2 2.2c.5 3.8 3.7 6.7 7.6 6.7 4.3 0 7.7-3.5 7.7-7.7s-3.5-7.7-7.7-7.7c-3 0-5.7 1.8-6.9 4.3l-12.4-2.6c-1.2-.3-2.3.5-2.6 1.7l-3.8 17.8c-7.2.3-13.8 2.1-18.6 5.2-1.8-1.7-4.2-2.7-6.8-2.7-5.5 0-10 4.5-10 10 0 4 2.4 7.5 5.8 9.1-.1.8-.2 1.6-.2 2.4 0 13.3 15.1 24.1 33.7 24.1S93.8 83.3 93.8 70c0-.8-.1-1.6-.2-2.4 3.9-1.4 6.4-4.9 6.4-9.1ZM41.8 65.7c0-3.4 2.8-6.1 6.1-6.1s6.1 2.8 6.1 6.1-2.8 6.1-6.1 6.1-6.1-2.8-6.1-6.1Zm33 17.4c-4.2 4.2-12.4 4.5-14.8 4.5s-10.6-.3-14.8-4.5c-.9-.9-.9-2.3 0-3.2.9-.9 2.3-.9 3.2 0 2.6 2.6 8.3 3.2 11.6 3.2s9-.6 11.6-3.2c.9-.9 2.3-.9 3.2 0 .9.9.9 2.3 0 3.2Zm-2.7-11.3c-3.4 0-6.1-2.8-6.1-6.1s2.8-6.1 6.1-6.1 6.1 2.8 6.1 6.1-2.7 6.1-6.1 6.1Z"/></svg>`),
+  },
 ];
 
 function rgbParts(c: string): [number, number, number] {
@@ -105,6 +113,12 @@ export default function App() {
 
   function setActiveFrame(f: FrameKind) {
     setFrames((cur) => cur.map((x, i) => (i === activeSlide ? f : x)));
+  }
+  function moveLogo(dx: number, dy: number) {
+    setLogoPos((cur) => ({ ...cur, x: cur.x + dx, y: cur.y + dy }));
+  }
+  function applyFrameMix(mix: FrameKind[]) {
+    setFrames((cur) => cur.map((_frame, i) => mix[i % mix.length]));
   }
   function applyPreset(p: Preset) {
     setBackground(p.background);
@@ -453,16 +467,18 @@ export default function App() {
         {logo && (
           <div className="space-y-3">
             <div>
-              <label className="text-xs text-zinc-600 block mb-1">Logo X</label>
-              <input type="range" min="-900" max="220" step="10" value={logoPos.x}
-                onChange={(e) => setLogoPos({ ...logoPos, x: parseFloat(e.target.value) })} className="w-full" />
-              <span className="text-xs text-zinc-600">{logoPos.x.toFixed(0)}px</span>
-            </div>
-            <div>
-              <label className="text-xs text-zinc-600 block mb-1">Logo Y</label>
-              <input type="range" min="-120" max="850" step="10" value={logoPos.y}
-                onChange={(e) => setLogoPos({ ...logoPos, y: parseFloat(e.target.value) })} className="w-full" />
-              <span className="text-xs text-zinc-600">{logoPos.y.toFixed(0)}px</span>
+              <label className="text-xs text-zinc-600 block mb-2">Logo position</label>
+              <div className="grid grid-cols-3 gap-1 max-w-28">
+                <span />
+                <button onClick={() => moveLogo(0, -24)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move up">↑</button>
+                <span />
+                <button onClick={() => moveLogo(-24, 0)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move left">←</button>
+                <button onClick={() => setLogoPos({ ...logoPos, x: 0, y: 0 })} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-[10px] text-zinc-400 hover:border-zinc-600" title="Reset logo position">•</button>
+                <button onClick={() => moveLogo(24, 0)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move right">→</button>
+                <span />
+                <button onClick={() => moveLogo(0, 24)} className="rounded border border-zinc-800 bg-zinc-900 py-1 text-xs text-zinc-200 hover:border-zinc-600" title="Move down">↓</button>
+                <span />
+              </div>
             </div>
             <div>
               <label className="text-xs text-zinc-600 block mb-1">Logo scale</label>
@@ -535,6 +551,35 @@ export default function App() {
                 >
                   {f}
                 </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {isCombined && (
+          <div>
+            <label className="block text-xs text-zinc-500 mb-2 font-semibold">Combined Frames</label>
+            <div className="grid grid-cols-2 gap-1 mb-2">
+              <button onClick={() => applyFrameMix(["phone", "browser", "tablet", "browser"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Mixed</button>
+              <button onClick={() => applyFrameMix(["browser"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Browsers</button>
+              <button onClick={() => applyFrameMix(["phone"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Phones</button>
+              <button onClick={() => applyFrameMix(["tablet", "phone"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Mobile</button>
+            </div>
+            <div className="space-y-1">
+              {captures.map((c, i) => (
+                <div key={`${c.host}-${i}`} className="grid grid-cols-[1fr_repeat(4,minmax(0,2.3rem))] items-center gap-1">
+                  <span className="truncate text-[11px] text-zinc-500" title={c.host}>{c.host}</span>
+                  {(["phone", "tablet", "browser", "isolate"] as FrameKind[]).map((f) => (
+                    <button
+                      key={f}
+                      onClick={() => setFrames((cur) => cur.map((x, idx) => (idx === i ? f : x)))}
+                      className={`rounded border px-1 py-1 text-[10px] capitalize ${frames[i] === f ? "border-zinc-100 bg-zinc-100 text-zinc-950" : "border-zinc-800 bg-zinc-900 text-zinc-500 hover:border-zinc-600"}`}
+                      title={`${c.host}: ${f}`}
+                    >
+                      {f.slice(0, 4)}
+                    </button>
+                  ))}
+                </div>
               ))}
             </div>
           </div>
@@ -643,7 +688,7 @@ export default function App() {
         <div>
           <label className="block text-xs text-zinc-500 mb-2 font-semibold">Backdrop</label>
           <div className="grid grid-cols-3 gap-1">
-            {(["gradient", "solid", "radial"] as BgStyle[]).map((b) => (
+            {(["gradient", "solid", "radial", "grid", "burst", "glass"] as BgStyle[]).map((b) => (
               <button
                 key={b}
                 onClick={() => setBackground(b)}
