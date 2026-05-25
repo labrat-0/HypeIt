@@ -34,7 +34,7 @@ export type TitleFont = keyof typeof TITLE_FONTS;
 // Normalized (0..1) crop region for the isolator.
 export interface Crop { x: number; y: number; w: number; h: number; }
 
-export type BgStyle = "gradient" | "solid" | "radial";
+export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass";
 export type AnimationEffect = "float" | "pop" | "spotlight";
 
 export interface MockupOptions {
@@ -92,6 +92,7 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   const bg = new Rect({ left: 0, top: 0, width: W, height: H, selectable: false, evented: false });
   bg.set("fill", makeBackground(opts.background ?? "gradient", c0, c1, W, H));
   canvas.add(bg);
+  drawBackgroundEffect(canvas, opts.background ?? "gradient", c0, W, H);
 
   // Multi-source grid (2-4 shots) takes precedence over the single device frame.
   const gridItems = opts.gridItems?.filter((item) => item.screenshot) ?? [];
@@ -188,6 +189,67 @@ function makeBackground(style: BgStyle, c0: string, c1: string, W: number, H: nu
       { offset: 1, color: c1 },
     ],
   });
+}
+
+function drawBackgroundEffect(canvas: Canvas, style: BgStyle, accent: string, W: number, H: number) {
+  if (style === "grid") {
+    const step = Math.round(Math.min(W, H) / 12);
+    for (let x = -step; x < W + step; x += step) {
+      canvas.add(new Rect({ left: x, top: 0, width: 1, height: H, fill: "rgba(255,255,255,0.07)", selectable: false, evented: false }));
+    }
+    for (let y = -step; y < H + step; y += step) {
+      canvas.add(new Rect({ left: 0, top: y, width: W, height: 1, fill: "rgba(255,255,255,0.06)", selectable: false, evented: false }));
+    }
+  }
+  if (style === "burst") {
+    for (let i = 0; i < 18; i++) {
+      const a = (Math.PI * 2 * i) / 18;
+      const ray = new Rect({
+        left: W / 2,
+        top: H / 2,
+        width: Math.max(W, H),
+        height: Math.max(14, H * 0.025),
+        originX: "left",
+        originY: "center",
+        angle: (a * 180) / Math.PI,
+        fill: i % 2 ? "rgba(255,255,255,0.035)" : "rgba(255,255,255,0.07)",
+        selectable: false,
+        evented: false,
+      });
+      canvas.add(ray);
+    }
+  }
+  if (style === "glass") {
+    canvas.add(new Circle({
+      left: W * 0.12,
+      top: H * 0.1,
+      radius: Math.max(W, H) * 0.34,
+      fill: new Gradient({
+        type: "radial",
+        coords: { x1: 0, y1: 0, r1: 0, x2: 0, y2: 0, r2: Math.max(W, H) * 0.34 },
+        colorStops: [
+          { offset: 0, color: "rgba(255,255,255,0.18)" },
+          { offset: 0.55, color: "rgba(255,255,255,0.04)" },
+          { offset: 1, color: "rgba(255,255,255,0)" },
+        ],
+      }),
+      selectable: false,
+      evented: false,
+    }));
+    canvas.add(new Rect({
+      left: W * 0.08,
+      top: H * 0.12,
+      width: W * 0.84,
+      height: H * 0.76,
+      rx: 36,
+      ry: 36,
+      fill: `${accent}20`,
+      stroke: "rgba(255,255,255,0.14)",
+      strokeWidth: 2,
+      selectable: false,
+      evented: false,
+    }));
+  }
 }
 
 // Portrait phone: rounded bezel + screenshot clipped to the rounded screen.

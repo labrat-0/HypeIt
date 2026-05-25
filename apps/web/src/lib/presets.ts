@@ -21,4 +21,9 @@ export const PRESETS: Preset[] = [
   { name: "Spotlight", background: "radial", titleFont: "serif", titleColor: "#ffffff", titlePos: "bottom", deviceShadow: 1, zoom: 0.95 },
   { name: "Punch", background: "gradient", titleFont: "condensed", titleColor: "#ffffff", titlePos: "top", deviceShadow: 1, zoom: 1.1, colors: ["#111827", "#000000"] },
   { name: "Soft", background: "radial", titleFont: "rounded", titleColor: "#f8fafc", titlePos: "bottom", deviceShadow: 0.6, zoom: 0.9, colors: ["#475569", "#0f172a"] },
+  { name: "Launch", background: "burst", titleFont: "condensed", titleColor: "#ffffff", titlePos: "top", deviceShadow: 1, zoom: 1.05, colors: ["#ef4444", "#111827"] },
+  { name: "Grid", background: "grid", titleFont: "mono", titleColor: "#e5e7eb", titlePos: "top", deviceShadow: 0.75, zoom: 0.95, colors: ["#0f172a", "#020617"] },
+  { name: "Glass", background: "glass", titleFont: "sans", titleColor: "#ffffff", titlePos: "bottom", deviceShadow: 0.9, zoom: 0.9, colors: ["#0891b2", "#111827"] },
+  { name: "PH", background: "solid", titleFont: "sans", titleColor: "#ffffff", titlePos: "top", deviceShadow: 0.8, zoom: 1, colors: ["#da552f", "#1f130f"] },
+  { name: "Insta", background: "radial", titleFont: "rounded", titleColor: "#ffffff", titlePos: "bottom", deviceShadow: 0.9, zoom: 0.92, colors: ["#d62976", "#4f5bd5"] },
 ];
