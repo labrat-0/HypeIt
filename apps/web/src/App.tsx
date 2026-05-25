@@ -79,6 +79,8 @@ const MOTION_TEMPLATES: { name: string; motion: BgMotion; background: BgStyle; e
   { name: "Bokeh", motion: "bokeh", background: "glass", effect: "drift", intensity: 0.75, colors: ["#22d3ee", "#0f172a"] },
   { name: "Spectrum", motion: "colorcycle", background: "gradient", effect: "pulse", intensity: 0.7, colors: ["#6366f1", "#0f172a"] },
   { name: "Matrix", motion: "dotdrift", background: "dots", effect: "slide", intensity: 0.6, colors: ["#34d399", "#020617"] },
+  { name: "Fireworks", motion: "fireworks", background: "radial", effect: "pop", intensity: 0.9, colors: ["#f43f5e", "#facc15"] },
+  { name: "Ripple", motion: "ripple", background: "glass", effect: "pulse", intensity: 0.7, colors: ["#38bdf8", "#0f172a"] },
 ];
 const HYPE_PALETTES = [
   { name: "Volt", accent: "#facc15", ink: "#111827", soft: "#ffffff" },
@@ -398,7 +400,7 @@ export default function App() {
     })),
     ...MOTION_TEMPLATES.map((m) => ({
       name: m.name, kind: "motion" as const,
-      pro: ["bokeh", "colorcycle", "starfield"].includes(m.motion),
+      pro: ["bokeh", "colorcycle", "starfield", "fireworks", "ripple"].includes(m.motion),
       swatch: { colors: m.colors ?? colors, motion: m.motion },
       apply: () => applyMotionTemplate(m),
     })),
@@ -1110,7 +1112,7 @@ export default function App() {
           <div>
             <label className="mb-1 block text-xs text-zinc-600">Moving background</label>
             <div className="grid grid-cols-3 gap-1">
-              {(["none", "aurora", "sparkle", "orbit", "sweep", "grain", "starfield", "confetti", "bokeh", "colorcycle", "dotdrift"] as BgMotion[]).map((motion) => (
+              {(["none", "aurora", "sparkle", "orbit", "sweep", "grain", "starfield", "confetti", "bokeh", "colorcycle", "dotdrift", "fireworks", "ripple"] as BgMotion[]).map((motion) => (
                 <button key={motion} onClick={() => setBgMotion(motion)} className={`rounded border px-2 py-1.5 text-xs capitalize transition ${bgMotion === motion ? "border-zinc-100 bg-zinc-100 text-zinc-950 font-semibold" : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-600"}`}>
                   {motion}
                 </button>
