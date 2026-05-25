@@ -2,7 +2,7 @@
 // screenshot on a gradient background, sized to a target platform aspect. All
 // compositing is client-side; export is a local canvas->PNG download.
 
-import { Canvas, Rect, FabricImage, Gradient, FabricText, Shadow, Circle } from "fabric";
+import { Canvas, Rect, FabricImage, Gradient, Textbox, Shadow, Circle } from "fabric";
 
 // Target platforms. The compositor re-centers the device frame mathematically
 // from these dimensions, so adding a size needs no layout code.
@@ -69,13 +69,16 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   if (opts.frame === "browser") drawBrowser(canvas, img, imgW, imgH, W, H);
   else drawPhone(canvas, img, imgW / imgH, imgW, W, H);
 
-  // Title, top-left.
+  // Title, top-left. Width-capped Textbox so long titles wrap instead of
+  // overflowing into the logo / off-canvas.
   if (opts.title) {
     canvas.add(
-      new FabricText(opts.title.slice(0, 60), {
-        left: 64,
-        top: 56,
-        fontSize: 40,
+      new Textbox(opts.title.slice(0, 90), {
+        left: 56,
+        top: 48,
+        width: Math.round(W * 0.6),
+        fontSize: 36,
+        lineHeight: 1.1,
         fontFamily: "ui-monospace, monospace",
         fontWeight: "600",
         fill: "#fafafa",

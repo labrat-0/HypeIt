@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
-import { capture, recordExport, type CaptureResult } from "./lib/api";
+import { capture, recordExport, fetchFavicon, type CaptureResult } from "./lib/api";
 import { createStudio, renderMockup, exportPng, PLATFORMS, type PlatformKey, type FrameKind } from "./lib/mockup";
 
 type Status = "idle" | "capturing" | "ready" | "error";
@@ -76,6 +76,12 @@ export default function App() {
       setTitle(r.brand.title || "");
       setLogo(null);
       setStatus("ready");
+      // Best-effort auto-fill logo from the best raster favicon (SVG skipped —
+      // Fabric needs raster to composite cleanly). Manual upload overrides.
+      const fav =
+        r.brand.favicons.find((f) => /\.(png|jpe?g|webp)(\?|$)/i.test(f.href)) ||
+        r.brand.favicons.find((f) => !/\.svg/i.test(f.href));
+      if (fav) fetchFavicon(fav.href).then((d) => d && setLogo(d));
     } catch (e) {
       setStatus("error");
       setError(String((e as Error).message));

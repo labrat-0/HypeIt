@@ -45,6 +45,19 @@ export async function capture(url: string, onTick?: (s: string) => void): Promis
   throw new Error("capture timed out");
 }
 
+/** Proxy a scraped favicon through the API to get a same-origin (untainted)
+ * data URL. Returns null on any failure — logo auto-fill is best-effort. */
+export async function fetchFavicon(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${API}/favicon?url=${encodeURIComponent(url)}`);
+    if (!res.ok) return null;
+    const { dataUrl } = await res.json();
+    return typeof dataUrl === "string" ? dataUrl : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Phase 1 stub. Phase 2: server returns a signed token after a credit check. */
 export async function recordExport(): Promise<void> {
   await fetch(`${API}/exports`, {
