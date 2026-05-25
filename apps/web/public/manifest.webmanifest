@@ -2,7 +2,7 @@
   "name": "HypeIt",
   "short_name": "HypeIt",
   "description": "Don't just ship it. HypeIt.",
-  "start_url": "/",
+  "start_url": "/studio",
   "display": "standalone",
   "background_color": "#09090b",
   "theme_color": "#09090b",
