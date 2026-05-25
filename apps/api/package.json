@@ -1,0 +1,14 @@
+{
+  "name": "@hypeit/api",
+  "private": true,
+  "type": "module",
+  "description": "Public API. Brokers captures to the scraper; stubs exports for Phase 2 billing.",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "node --watch src/server.mjs"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+
+# Throwaway capture/driver spike artifacts
+spike/out/
+spike/node_modules/
+
+# Fly
+.fly/
+fly.*.log
+
+# OS
+.DS_Store

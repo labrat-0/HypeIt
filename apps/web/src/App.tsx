@@ -1,0 +1,187 @@
+import { useEffect, useRef, useState } from "react";
+import { Canvas } from "fabric";
+import { capture, recordExport, type CaptureResult } from "./lib/api";
+import { createStudio, renderMockup, exportPng } from "./lib/mockup";
+
+type Status = "idle" | "capturing" | "ready" | "error";
+
+// Two gradient stops from the scraped palette (first + a contrasting later one).
+function pickColors(palette: string[]): [string, string] {
+  if (palette.length >= 2) return [palette[0], palette[palette.length - 1]];
+  if (palette.length === 1) return [palette[0], palette[0]];
+  return ["#27272a", "#09090b"];
+}
+
+export default function App() {
+  const canvasEl = useRef<HTMLCanvasElement>(null);
+  const studio = useRef<Canvas | null>(null);
+
+  const [url, setUrl] = useState("");
+  const [status, setStatus] = useState<Status>("idle");
+  const [tick, setTick] = useState("");
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<CaptureResult | null>(null);
+
+  const [colors, setColors] = useState<[string, string]>(["#27272a", "#09090b"]);
+  const [title, setTitle] = useState("");
+  const [logo, setLogo] = useState<string | null>(null);
+
+  // Init Fabric studio once.
+  useEffect(() => {
+    if (canvasEl.current && !studio.current) studio.current = createStudio(canvasEl.current);
+    return () => {
+      studio.current?.dispose();
+      studio.current = null;
+    };
+  }, []);
+
+  // Re-render mockup whenever inputs change.
+  useEffect(() => {
+    if (status !== "ready" || !result || !studio.current) return;
+    renderMockup(studio.current, { screenshot: result.shots.mobile, colors, title, logo });
+  }, [status, result, colors, title, logo]);
+
+  async function onCapture() {
+    if (!/^https?:\/\//i.test(url)) {
+      setStatus("error");
+      setError("Enter a full URL (https://…)");
+      return;
+    }
+    setStatus("capturing");
+    setError("");
+    setTick("");
+    try {
+      const r = await capture(url, setTick);
+      setResult(r);
+      setColors(pickColors(r.brand.dominantColors));
+      setTitle(r.brand.title || "");
+      setLogo(null);
+      setStatus("ready");
+    } catch (e) {
+      setStatus("error");
+      setError(String((e as Error).message));
+    }
+  }
+
+  function onLogoFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setLogo(reader.result as string);
+    reader.readAsDataURL(file);
+  }
+
+  async function onExport() {
+    if (!studio.current || !result) return;
+    await recordExport(); // Phase 2: server credit gate happens here
+    exportPng(studio.current, `hypeit-${result.host}-twitter.png`);
+  }
+
+  return (
+    <div className="min-h-screen px-4 py-8 max-w-6xl mx-auto">
+      <header className="mb-8">
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Hype<span className="text-zinc-500">It</span>
+        </h1>
+        <p className="text-zinc-500 text-sm mt-1">Don't just ship it. HypeIt.</p>
+      </header>
+
+      <div className="flex gap-2 mb-6">
+        <input
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && onCapture()}
+          placeholder="https://your-deployed-site.com"
+          className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm
+                     placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
+        />
+        <button
+          onClick={onCapture}
+          disabled={status === "capturing"}
+          className="bg-zinc-100 text-zinc-950 rounded-md px-5 py-2 text-sm font-semibold
+                     hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {status === "capturing" ? `capturing… ${tick}` : "HypeIt"}
+        </button>
+      </div>
+
+      {status === "error" && <p className="text-red-400 text-sm mb-4">⚠ {error}</p>}
+
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_220px] gap-6">
+        {/* Canvas — scaled down by CSS, exports at full 1600×900 ×2. */}
+        <div className="bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
+          <canvas ref={canvasEl} />
+          {status === "idle" && (
+            <p className="text-zinc-600 text-sm text-center py-20">
+              Paste a public URL to generate a mockup.
+            </p>
+          )}
+        </div>
+
+        {/* Controls */}
+        <aside className={`space-y-5 ${status === "ready" ? "" : "opacity-40 pointer-events-none"}`}>
+          <div>
+            <label className="block text-xs text-zinc-500 mb-1">Title</label>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs text-zinc-500 mb-1">Gradient</label>
+            <div className="flex gap-2">
+              {[0, 1].map((i) => (
+                <input
+                  key={i}
+                  type="color"
+                  value={toHex(colors[i])}
+                  onChange={(e) => {
+                    const next = [...colors] as [string, string];
+                    next[i] = e.target.value;
+                    setColors(next);
+                  }}
+                  className="h-9 w-full bg-transparent cursor-pointer rounded border border-zinc-800"
+                />
+              ))}
+            </div>
+            {result && result.brand.dominantColors.length > 0 && (
+              <div className="flex gap-1 mt-2 flex-wrap">
+                {result.brand.dominantColors.map((c, i) => (
+                  <button
+                    key={i}
+                    title={c}
+                    onClick={() => setColors([c, colors[1]])}
+                    className="h-6 w-6 rounded border border-zinc-700"
+                    style={{ background: c }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-xs text-zinc-500 mb-1">Logo (optional)</label>
+            <input type="file" accept="image/*" onChange={onLogoFile} className="text-xs w-full" />
+          </div>
+
+          <button
+            onClick={onExport}
+            className="w-full bg-zinc-100 text-zinc-950 rounded-md py-2 text-sm font-semibold hover:bg-white"
+          >
+            Export PNG · 16:9
+          </button>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+// <input type=color> needs #rrggbb; convert rgb()/rgba() best-effort.
+function toHex(c: string): string {
+  if (c.startsWith("#")) return c.slice(0, 7);
+  const m = c.match(/\d+/g);
+  if (!m || m.length < 3) return "#000000";
+  return "#" + m.slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join("");
+}

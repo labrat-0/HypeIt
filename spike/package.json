@@ -1,0 +1,12 @@
+{
+  "name": "hypeit-capture-spike",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway spike: prove URL -> screenshot + brand scrape before scaffolding.",
+  "scripts": {
+    "capture": "node capture.mjs"
+  },
+  "dependencies": {
+    "puppeteer": "^24.15.0"
+  }
+}

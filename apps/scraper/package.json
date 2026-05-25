@@ -1,0 +1,14 @@
+{
+  "name": "@hypeit/scraper",
+  "private": true,
+  "type": "module",
+  "description": "Headless capture worker. URL -> screenshot buffers + brand data. No persistence.",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "node --watch src/server.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "puppeteer": "^24.15.0"
+  }
+}
