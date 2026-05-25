@@ -710,7 +710,7 @@ export default function App() {
               <CaptureLoader tick={tick} />
             </div>
           )}
-          <div className={`sticky top-[68px] z-30 max-w-full max-h-[36vh] overflow-auto mx-auto w-full rounded-lg bg-zinc-950/95 pb-2 lg:static lg:z-auto lg:max-w-3xl lg:max-h-[70vh] lg:bg-transparent lg:pb-0 ${status === "capturing" ? "hidden" : ""}`}>
+          <div className={`sticky top-[68px] z-30 max-w-full max-h-[60vh] overflow-auto mx-auto w-full rounded-lg bg-zinc-950/95 pb-2 lg:static lg:z-auto lg:max-w-3xl lg:max-h-[70vh] lg:bg-transparent lg:pb-0 ${status === "capturing" ? "hidden" : ""}`}>
             <div className="relative bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
               <canvas ref={canvasEl} />
               {/* Live motion overlay — animates bgMotion over the static mockup.
