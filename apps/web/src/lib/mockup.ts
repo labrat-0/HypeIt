@@ -201,7 +201,7 @@ function drawHypeLayers(canvas: Canvas, layers: HypeLayer[], W: number, H: numbe
 
     if (layer.kind === "headline") {
       const fontSize = Math.round(58 * layer.size);
-      const width = W * 0.52;
+      const width = W * Math.min(0.42, 0.26 + layer.size * 0.12);
       const height = fontSize * 1.35;
       canvas.add(new Rect({
         left,
@@ -257,7 +257,9 @@ function drawHypeLayers(canvas: Canvas, layers: HypeLayer[], W: number, H: numbe
     }
 
     const fontSize = Math.round((layer.kind === "cta" ? 34 : layer.kind === "price" ? 42 : 30) * layer.size);
-    const width = Math.max(W * (layer.kind === "cta" ? 0.24 : 0.17), layer.text.length * fontSize * 0.58 + 86);
+    const baseW = W * (layer.kind === "cta" ? 0.13 + layer.size * 0.06 : 0.08 + layer.size * 0.055);
+    const maxW = W * (layer.kind === "cta" ? 0.34 : 0.24);
+    const width = Math.min(maxW, Math.max(baseW, layer.text.length * fontSize * 0.45 + 54));
     const height = fontSize + (layer.kind === "badge" ? 28 : 38);
 
     if (layer.kind === "cta") {
