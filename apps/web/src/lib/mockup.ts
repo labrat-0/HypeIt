@@ -901,7 +901,9 @@ export async function exportGif(canvas: Canvas, filename: string, effect: Animat
     gif.writeFrame(index, w, h, { palette, delay: 70, repeat: 0 });
   }
   gif.finish();
-  const blob = new Blob([gif.bytes()], { type: "image/gif" });
+  // Copy into a fresh Uint8Array so the buffer is a plain ArrayBuffer (gif.bytes()
+  // is typed over ArrayBufferLike, which BlobPart rejects).
+  const blob = new Blob([new Uint8Array(gif.bytes())], { type: "image/gif" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = filename;
