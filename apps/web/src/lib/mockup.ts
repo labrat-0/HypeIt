@@ -2,7 +2,7 @@
 // screenshot on a gradient background, sized to a target platform aspect. All
 // compositing is client-side; export is a local canvas->PNG download.
 
-import { Canvas, Rect, FabricImage, Gradient, FabricText, Shadow } from "fabric";
+import { Canvas, Rect, FabricImage, Gradient, FabricText, Shadow, Circle } from "fabric";
 
 // Target platforms. The compositor re-centers the device frame mathematically
 // from these dimensions, so adding a size needs no layout code.
@@ -14,10 +14,13 @@ export const PLATFORMS = {
 
 export type PlatformKey = keyof typeof PLATFORMS;
 
+export type FrameKind = "phone" | "browser";
+
 export interface MockupOptions {
-  screenshot: string; // data URL (mobile capture)
+  screenshot: string; // data URL: mobile capture for phone, desktop for browser
   colors: [string, string]; // gradient stops
   platform: PlatformKey;
+  frame: FrameKind;
   title?: string;
   logo?: string | null; // data URL
 }
@@ -59,56 +62,12 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   );
   canvas.add(bg);
 
-  // Device frame: derive screen size from the screenshot aspect so it never stretches.
+  // Device frame: derive size from the screenshot aspect so it never stretches.
   const img = await loadImage(opts.screenshot);
-  const shotAspect = (img.width ?? 780) / (img.height ?? 1688);
-
-  const screenH = Math.round(H * 0.82);
-  const screenW = Math.round(screenH * shotAspect);
-  const pad = 14; // bezel thickness
-  const radius = 52;
-  const frameW = screenW + pad * 2;
-  const frameH = screenH + pad * 2;
-  const frameLeft = Math.round((W - frameW) / 2);
-  const frameTop = Math.round((H - frameH) / 2);
-
-  const bezel = new Rect({
-    left: frameLeft,
-    top: frameTop,
-    width: frameW,
-    height: frameH,
-    rx: radius,
-    ry: radius,
-    fill: BEZEL,
-    selectable: false,
-    evented: false,
-    shadow: new Shadow({ color: "rgba(0,0,0,0.55)", blur: 60, offsetX: 0, offsetY: 30 }),
-  });
-  canvas.add(bezel);
-
-  // Screenshot, scaled to screen width, clipped to the rounded screen rect,
-  // top-aligned so the hero of the page shows.
-  const screenLeft = frameLeft + pad;
-  const screenTop = frameTop + pad;
-  const scale = screenW / (img.width ?? 780);
-  img.set({
-    left: screenLeft,
-    top: screenTop,
-    scaleX: scale,
-    scaleY: scale,
-    selectable: false,
-    evented: false,
-    clipPath: new Rect({
-      left: screenLeft,
-      top: screenTop,
-      width: screenW,
-      height: screenH,
-      rx: radius - pad,
-      ry: radius - pad,
-      absolutePositioned: true,
-    }),
-  });
-  canvas.add(img);
+  const imgW = img.width ?? 780;
+  const imgH = img.height ?? 1688;
+  if (opts.frame === "browser") drawBrowser(canvas, img, imgW, imgH, W, H);
+  else drawPhone(canvas, img, imgW / imgH, imgW, W, H);
 
   // Title, top-left.
   if (opts.title) {
@@ -137,6 +96,81 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   }
 
   canvas.renderAll();
+}
+
+const dropShadow = () =>
+  new Shadow({ color: "rgba(0,0,0,0.55)", blur: 60, offsetX: 0, offsetY: 30 });
+
+// Portrait phone: rounded bezel + screenshot clipped to the rounded screen.
+function drawPhone(canvas: Canvas, img: FabricImage, shotAspect: number, imgW: number, W: number, H: number) {
+  const screenH = Math.round(H * 0.82);
+  const screenW = Math.round(screenH * shotAspect);
+  const pad = 14;
+  const radius = 52;
+  const frameLeft = Math.round((W - (screenW + pad * 2)) / 2);
+  const frameTop = Math.round((H - (screenH + pad * 2)) / 2);
+
+  canvas.add(
+    new Rect({
+      left: frameLeft, top: frameTop, width: screenW + pad * 2, height: screenH + pad * 2,
+      rx: radius, ry: radius, fill: BEZEL, selectable: false, evented: false, shadow: dropShadow(),
+    })
+  );
+
+  const screenLeft = frameLeft + pad;
+  const screenTop = frameTop + pad;
+  const scale = screenW / imgW;
+  img.set({
+    left: screenLeft, top: screenTop, scaleX: scale, scaleY: scale, selectable: false, evented: false,
+    clipPath: new Rect({
+      left: screenLeft, top: screenTop, width: screenW, height: screenH,
+      rx: radius - pad, ry: radius - pad, absolutePositioned: true,
+    }),
+  });
+  canvas.add(img);
+}
+
+// Landscape browser window: title-bar with traffic-light dots + screenshot below.
+function drawBrowser(canvas: Canvas, img: FabricImage, imgW: number, imgH: number, W: number, H: number) {
+  const bar = 44;
+  const radius = 22;
+  const winW = Math.round(W * 0.84);
+  const contentH = Math.round((winW * imgH) / imgW);
+  const winH = contentH + bar;
+  // Fit within canvas height if the page is very tall.
+  const fit = winH > H * 0.88 ? (H * 0.88) / winH : 1;
+  const fw = Math.round(winW * fit);
+  const fh = Math.round(winH * fit);
+  const fbar = Math.round(bar * fit);
+  const left = Math.round((W - fw) / 2);
+  const top = Math.round((H - fh) / 2);
+
+  // Window body + rounded clip.
+  canvas.add(
+    new Rect({
+      left, top, width: fw, height: fh, rx: radius, ry: radius, fill: "#18181b",
+      selectable: false, evented: false, shadow: dropShadow(),
+    })
+  );
+  // Traffic lights.
+  ["#ff5f57", "#febc2e", "#28c840"].forEach((c, i) =>
+    canvas.add(
+      new Circle({
+        left: left + 20 + i * 24, top: top + fbar / 2 - 7, radius: 7, fill: c,
+        selectable: false, evented: false,
+      })
+    )
+  );
+
+  // Screenshot below the bar, clipped (top-rounded handled by body radius cover).
+  const scale = fw / imgW;
+  img.set({
+    left, top: top + fbar, scaleX: scale, scaleY: scale, selectable: false, evented: false,
+    clipPath: new Rect({
+      left, top: top + fbar, width: fw, height: fh - fbar, absolutePositioned: true,
+    }),
+  });
+  canvas.add(img);
 }
 
 /** Export the current canvas as a retina PNG and trigger a local download. */

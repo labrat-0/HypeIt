@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
 import { capture, recordExport, type CaptureResult } from "./lib/api";
-import { createStudio, renderMockup, exportPng, PLATFORMS, type PlatformKey } from "./lib/mockup";
+import { createStudio, renderMockup, exportPng, PLATFORMS, type PlatformKey, type FrameKind } from "./lib/mockup";
 
 type Status = "idle" | "capturing" | "ready" | "error";
 
@@ -42,6 +42,7 @@ export default function App() {
   const [title, setTitle] = useState("");
   const [logo, setLogo] = useState<string | null>(null);
   const [platform, setPlatform] = useState<PlatformKey>("twitter");
+  const [frame, setFrame] = useState<FrameKind>("phone");
 
   // Init Fabric studio once.
   useEffect(() => {
@@ -55,8 +56,9 @@ export default function App() {
   // Re-render mockup whenever inputs change.
   useEffect(() => {
     if (status !== "ready" || !result || !studio.current) return;
-    renderMockup(studio.current, { screenshot: result.shots.mobile, colors, title, logo, platform });
-  }, [status, result, colors, title, logo, platform]);
+    const screenshot = frame === "browser" ? result.shots.desktop : result.shots.mobile;
+    renderMockup(studio.current, { screenshot, colors, title, logo, platform, frame });
+  }, [status, result, colors, title, logo, platform, frame]);
 
   async function onCapture() {
     if (!/^https?:\/\//i.test(url)) {
@@ -151,6 +153,25 @@ export default function App() {
                   }`}
                 >
                   {PLATFORMS[k].label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs text-zinc-500 mb-1">Frame</label>
+            <div className="grid grid-cols-2 gap-1">
+              {(["phone", "browser"] as FrameKind[]).map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFrame(f)}
+                  className={`text-xs rounded px-2 py-1.5 border capitalize ${
+                    frame === f
+                      ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
+                      : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                  }`}
+                >
+                  {f}
                 </button>
               ))}
             </div>
