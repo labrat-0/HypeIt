@@ -36,7 +36,7 @@ export interface Crop { x: number; y: number; w: number; h: number; }
 
 export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass" | "dots";
 export type AnimationEffect = "float" | "pop" | "spotlight" | "drift" | "pulse" | "slide";
-export type BgMotion = "none" | "aurora" | "sparkle" | "orbit" | "sweep" | "grain" | "starfield" | "confetti" | "bokeh" | "colorcycle" | "dotdrift";
+export type BgMotion = "none" | "aurora" | "sparkle" | "orbit" | "sweep" | "grain" | "starfield" | "confetti" | "bokeh" | "colorcycle" | "dotdrift" | "fireworks" | "ripple";
 export type HypeLayerKind = "headline" | "cta" | "emoji" | "arrow" | "badge" | "price";
 
 export interface HypeLayer {
@@ -928,6 +928,38 @@ export function drawMotionBackground(ctx: CanvasRenderingContext2D, motion: BgMo
         ctx.arc(x, y, 1.4, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+  } else if (motion === "fireworks") {
+    // Staggered bursting particles — celebration / launch-party energy.
+    const bursts = 4;
+    for (let bi = 0; bi < bursts; bi++) {
+      const phase = (t + bi / bursts) % 1;
+      const sx = Math.sin(bi * 53.1) * 7331;
+      const sy = Math.sin(bi * 17.7) * 911;
+      const cx = (0.15 + (sx - Math.floor(sx)) * 0.7) * w;
+      const cy = (0.15 + (sy - Math.floor(sy)) * 0.5) * h;
+      const rad = phase * Math.max(w, h) * 0.28;
+      const [r, g, b] = bi % 2 ? c0 : c1;
+      ctx.fillStyle = `rgba(${r},${g},${b},${(1 - phase) * a})`;
+      const parts = 14;
+      for (let i = 0; i < parts; i++) {
+        const ang = (Math.PI * 2 * i) / parts;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (motion === "ripple") {
+    // Expanding concentric rings — elegant, premium pulse from the center.
+    const rings = 4;
+    ctx.lineWidth = Math.max(2, w * 0.005);
+    for (let i = 0; i < rings; i++) {
+      const phase = (t + i / rings) % 1;
+      const [r, g, b] = i % 2 ? c0 : c1;
+      ctx.strokeStyle = `rgba(${r},${g},${b},${(1 - phase) * 0.5 * a})`;
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, phase * Math.max(w, h) * 0.55, 0, Math.PI * 2);
+      ctx.stroke();
     }
   }
 
