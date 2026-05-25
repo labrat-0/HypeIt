@@ -25,7 +25,9 @@ primary_region = "iad"
   timeout = "5s"
   grace_period = "20s"
 
-# Chromium is memory-hungry; 1GB headroom, isolated from any other workload.
+# Chromium is CPU+memory-hungry; JS-heavy SaaS pages need headroom or they blow
+# the capture budget. 2 vCPU / 2GB. Scale-to-zero, so this only bills while a
+# capture is actually running.
 [[vm]]
-  size = "shared-cpu-1x"
-  memory = "1gb"
+  size = "shared-cpu-2x"
+  memory = "2gb"
