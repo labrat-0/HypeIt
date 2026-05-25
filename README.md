@@ -64,8 +64,8 @@ One-time setup notes (already applied to the live apps):
 - Sites with aggressive bot-walls (Cloudflare/Akamai on big SaaS) block headless
   capture from datacenter IPs. The target audience captures their own deployed
   sites, which generally work. Residential-proxy fallback is a later concern.
-- Mockup is a single straight-on phone frame; "3D"/perspective framing and the
-  element-isolator are later polish.
+- Mockup frames: straight-on phone or browser-window. "3D"/perspective framing
+  and the element-isolator are later polish.
 
 ## Roadmap
 
