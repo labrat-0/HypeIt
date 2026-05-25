@@ -60,6 +60,27 @@ function scrapeBrand() {
   // rgb()/rgba() and hex; the UI override covers anything we drop.
   const safe = allColors.filter((c) => /^(rgb|#)/i.test(c)).slice(0, 5);
 
+  // Same-origin internal links, nav/header-first, deduped — surfaced in the UI
+  // as one-click "add this sub-page" suggestions for multi-URL composition.
+  const here = location.origin;
+  const seen = new Set([location.href.replace(/#.*$/, "")]);
+  const links = [];
+  const anchors = [
+    ...document.querySelectorAll("header a[href], nav a[href]"),
+    ...document.querySelectorAll("a[href]"),
+  ];
+  for (const a of anchors) {
+    const href = abs(a.getAttribute("href"));
+    if (!href || !href.startsWith(here)) continue;
+    const clean = href.replace(/#.*$/, "");
+    if (seen.has(clean)) continue;
+    const label = (a.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    if (!label) continue;
+    seen.add(clean);
+    links.push({ href: clean, label });
+    if (links.length >= 8) break;
+  }
+
   const ogImage = document.querySelector('meta[property="og:image"]');
   return {
     title: document.title,
@@ -68,7 +89,45 @@ function scrapeBrand() {
     favicons: iconLinks,
     ogImage: ogImage ? abs(ogImage.content) : null,
     dominantColors: safe,
+    links,
   };
+}
+
+// Click the first visible button whose text looks like a cookie/consent accept.
+// Runs in the page; best-effort, swallows everything.
+async function dismissConsent(page) {
+  await page
+    .evaluate(() => {
+      const wants = /^(accept|accept all|agree|i agree|allow all|got it|ok|continue)$/i;
+      const buttons = [...document.querySelectorAll('button, [role="button"], a')];
+      for (const b of buttons) {
+        const txt = (b.textContent || "").trim();
+        const r = b.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0 && wants.test(txt)) {
+          b.click();
+          return true;
+        }
+      }
+      return false;
+    })
+    .catch(() => {});
+  await new Promise((r) => setTimeout(r, 400));
+}
+
+// Step-scroll to the bottom (triggers lazy-load / IntersectionObserver images),
+// then snap back to the top so the screenshot starts at the hero.
+async function autoScroll(page) {
+  await page
+    .evaluate(async () => {
+      const step = Math.max(window.innerHeight, 600);
+      for (let y = 0; y < document.body.scrollHeight; y += step) {
+        window.scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      window.scrollTo(0, 0);
+      await new Promise((r) => setTimeout(r, 200));
+    })
+    .catch(() => {});
 }
 
 /**
@@ -93,9 +152,26 @@ export async function capture(url) {
     const t0 = Date.now();
     // "domcontentloaded" not "load"/"networkidle2": heavy/bot-challenged sites
     // often never fire "load" or go network-idle within the timeout. DCL fires on
-    // HTML parse; the fixed settle covers paints/fonts/hero animations.
-    await page.goto(url, { waitUntil: "domcontentloaded" });
+    // HTML parse; the fixed settle covers paints/fonts/hero animations. On timeout,
+    // retry once with "load", then proceed with whatever rendered.
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+    } catch {
+      await page.goto(url, { waitUntil: "load" }).catch(() => {});
+    }
     await new Promise((r) => setTimeout(r, 2500));
+
+    // Best-effort consent/cookie-wall dismissal — these overlays otherwise cover
+    // the whole shot. Heuristic by design; failures are swallowed.
+    await dismissConsent(page);
+
+    // Trigger lazy-loaded imagery: step-scroll to the bottom then back to top.
+    await autoScroll(page);
+
+    // Wait for web fonts so text isn't captured mid-FOUT (bounded — never hang).
+    await page.evaluate(() =>
+      Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 3000))])
+    ).catch(() => {});
 
     const brand = await page.evaluate(scrapeBrand);
 
