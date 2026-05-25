@@ -120,6 +120,21 @@ async function waitForMeaningfulContent(page, timeout = 2500) {
   }, { timeout }).catch(() => {});
 }
 
+// True when the page still has almost no text and no sizeable hero image — i.e.
+// likely an unrendered slow SPA / late hydration. Mirrors the brand `weakRender`
+// heuristic so the retry below targets the same failure the studio would flag.
+async function pageLooksWeak(page) {
+  return page.evaluate(() => {
+    const text = (document.body?.innerText || "").replace(/\s+/g, " ").trim().length;
+    const vh = window.innerHeight || 800;
+    const hero = [...document.images].some((img) => {
+      const r = img.getBoundingClientRect();
+      return img.naturalWidth > 0 && r.top < vh && r.bottom > 0 && r.width * r.height > window.innerWidth * vh * 0.06;
+    });
+    return text < 60 && !hero;
+  }).catch(() => false);
+}
+
 function isPrivateIp(ip) {
   if (net.isIPv4(ip)) {
     const [a, b] = ip.split(".").map(Number);
@@ -374,6 +389,13 @@ async function captureOnce(url, { id, started }) {
     // the whole shot. Heuristic by design; failures are swallowed.
     mark("consent:start");
     await dismissConsent(page);
+
+    // Slow SPAs / late hydration can still be blank here. Rather than ship an
+    // empty hero, give one more bounded round — only weak pages pay this cost.
+    if (await pageLooksWeak(page)) {
+      mark("weak:retry");
+      await waitForMeaningfulContent(page, 4000);
+    }
 
     // Trigger lazy-loaded imagery: step-scroll to the bottom then back to top.
     mark("scroll:start");
