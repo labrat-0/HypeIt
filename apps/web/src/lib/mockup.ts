@@ -17,7 +17,18 @@ export const PLATFORMS = {
 
 export type PlatformKey = keyof typeof PLATFORMS;
 
-export type FrameKind = "phone" | "browser" | "isolate";
+export type FrameKind = "phone" | "tablet" | "browser" | "isolate";
+
+// Curated, render-safe font stacks. Canvas export only renders fonts the system
+// already has, so these are all web-safe families (no async font loading needed).
+export const TITLE_FONTS = {
+  mono: "ui-monospace, 'SF Mono', Menlo, monospace",
+  sans: "system-ui, -apple-system, 'Segoe UI', sans-serif",
+  serif: "Georgia, 'Times New Roman', serif",
+  rounded: "'Trebuchet MS', 'Segoe UI', system-ui, sans-serif",
+  condensed: "'Arial Narrow', 'Helvetica Neue', sans-serif",
+} as const;
+export type TitleFont = keyof typeof TITLE_FONTS;
 
 // Normalized (0..1) crop region for the isolator.
 export interface Crop { x: number; y: number; w: number; h: number; }
@@ -38,6 +49,8 @@ export interface MockupOptions {
   deviceShadow?: number; // 0-1 device drop-shadow intensity (default 1)
   zoom?: number; // 0.7-1.15 device size multiplier (default 1)
   titlePos?: "top" | "bottom"; // title vertical placement (default "top")
+  titleFont?: TitleFont; // title font family (default "mono")
+  titleColor?: string; // title fill color (default "#fafafa")
   screenshots?: string[]; // 2-4 shots → grid layout (overrides single `screenshot`)
 }
 
@@ -91,6 +104,7 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
     if (opts.frame === "isolate" && opts.crop)
       await drawIsolate(canvas, single, img, imgW, imgH, W, H, opts.crop, dh);
     else if (opts.frame === "browser") drawBrowser(canvas, img, imgW, imgH, W, H, dh);
+    else if (opts.frame === "tablet") drawTablet(canvas, img, imgW / imgH, imgW, W, H, dh);
     else drawPhone(canvas, img, imgW / imgH, imgW, W, H, dh);
   }
 
@@ -109,9 +123,9 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
         width: Math.round(W * (centered ? 0.86 : 0.6)),
         fontSize: plat.titleSize,
         lineHeight: 1.1,
-        fontFamily: "ui-monospace, monospace",
+        fontFamily: TITLE_FONTS[opts.titleFont ?? "mono"],
         fontWeight: "600",
-        fill: "#fafafa",
+        fill: opts.titleColor ?? "#fafafa",
         selectable: false,
         evented: false,
         shadow: new Shadow({ color: `rgba(0,0,0,${0.4 * shadowIntensity})`, blur: Math.round(8 * shadowIntensity), offsetX: 0, offsetY: Math.round(2 * shadowIntensity) }),
@@ -192,6 +206,39 @@ function drawPhone(canvas: Canvas, img: FabricImage, shotAspect: number, imgW: n
     clipPath: new Rect({
       left: screenLeft, top: screenTop, width: screenW, height: screenH,
       rx: radius - pad, ry: radius - pad, absolutePositioned: true,
+    }),
+  });
+  canvas.add(img);
+}
+
+// Tablet: like the phone bezel but wider, thicker, gentler corners — uses the
+// landscape desktop shot. Width-driven (fit to canvas width) so wide shots fill.
+function drawTablet(canvas: Canvas, img: FabricImage, shotAspect: number, imgW: number, W: number, H: number, heightFrac: number) {
+  const pad = 22;
+  const radius = 34;
+  // Fit by height first, then clamp to a max width so it never bleeds edge-to-edge.
+  let screenH = Math.round(H * heightFrac);
+  let screenW = Math.round(screenH * shotAspect);
+  const maxW = Math.round(W * 0.86);
+  if (screenW > maxW) { screenW = maxW; screenH = Math.round(screenW / shotAspect); }
+  const frameLeft = Math.round((W - (screenW + pad * 2)) / 2);
+  const frameTop = Math.round((H - (screenH + pad * 2)) / 2);
+
+  canvas.add(
+    new Rect({
+      left: frameLeft, top: frameTop, width: screenW + pad * 2, height: screenH + pad * 2,
+      rx: radius, ry: radius, fill: BEZEL, selectable: false, evented: false, shadow: dropShadow(),
+    })
+  );
+
+  const screenLeft = frameLeft + pad;
+  const screenTop = frameTop + pad;
+  const scale = screenW / imgW;
+  img.set({
+    left: screenLeft, top: screenTop, scaleX: scale, scaleY: scale, selectable: false, evented: false,
+    clipPath: new Rect({
+      left: screenLeft, top: screenTop, width: screenW, height: screenH,
+      rx: radius - pad / 2, ry: radius - pad / 2, absolutePositioned: true,
     }),
   });
   canvas.add(img);

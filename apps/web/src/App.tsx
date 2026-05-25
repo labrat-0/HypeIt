@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
 import { capture, fetchFavicon, type CaptureResult } from "./lib/api";
-import { createStudio, renderMockup, PLATFORMS, type PlatformKey, type FrameKind, type Crop, type BgStyle } from "./lib/mockup";
+import { createStudio, renderMockup, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont } from "./lib/mockup";
+import { PRESETS, type Preset } from "./lib/presets";
 import { SelectionOverlay } from "./components/SelectionOverlay";
 import { CaptureLoader } from "./components/CaptureLoader";
 import { ShareBar } from "./components/ShareBar";
@@ -58,7 +59,19 @@ export default function App() {
   const [deviceShadow, setDeviceShadow] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [titlePos, setTitlePos] = useState<"top" | "bottom">("top");
+  const [titleFont, setTitleFont] = useState<TitleFont>("mono");
+  const [titleColor, setTitleColor] = useState("#fafafa");
   const [showControls, setShowControls] = useState(false);
+
+  function applyPreset(p: Preset) {
+    setBackground(p.background);
+    setTitleFont(p.titleFont);
+    setTitleColor(p.titleColor);
+    setTitlePos(p.titlePos);
+    setDeviceShadow(p.deviceShadow);
+    setZoom(p.zoom);
+    if (p.colors) setColors(p.colors);
+  }
 
   // Multi-URL: `url` is primary (drives brand/colors/logo autofill). `extraUrls`
   // adds up to 3 more pages (max 4 total); their desktop shots feed the grid.
@@ -82,9 +95,9 @@ export default function App() {
       multi && extraShots.length > 0 ? [result.shots.desktop, ...extraShots] : undefined;
     renderMockup(studio.current, {
       screenshot, screenshots, colors, title, logo, logoPos, titleShadow, platform, frame, crop,
-      background, deviceShadow, zoom, titlePos,
+      background, deviceShadow, zoom, titlePos, titleFont, titleColor,
     });
-  }, [status, result, extraShots, multi, colors, title, logo, logoPos, titleShadow, platform, frame, crop, background, deviceShadow, zoom, titlePos]);
+  }, [status, result, extraShots, multi, colors, title, logo, logoPos, titleShadow, platform, frame, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor]);
 
   async function onCapture() {
     if (!/^https?:\/\//i.test(url)) {
@@ -336,11 +349,27 @@ export default function App() {
           </div>
         </div>
 
+        {/* Quick Hype presets */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Quick Hype</label>
+          <div className="flex flex-wrap gap-1">
+            {PRESETS.map((p) => (
+              <button
+                key={p.name}
+                onClick={() => applyPreset(p)}
+                className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100 transition"
+              >
+                {p.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Frame */}
         <div>
           <label className="block text-xs text-zinc-500 mb-2 font-semibold">Frame</label>
-          <div className="grid grid-cols-3 gap-1">
-            {(["phone", "browser", "isolate"] as FrameKind[]).map((f) => (
+          <div className="grid grid-cols-2 gap-1">
+            {(["phone", "tablet", "browser", "isolate"] as FrameKind[]).map((f) => (
               <button
                 key={f}
                 onClick={() => {
@@ -368,6 +397,52 @@ export default function App() {
             placeholder="Enter mockup title"
             className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
           />
+        </div>
+
+        {/* Font */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Font</label>
+          <div className="grid grid-cols-2 gap-1">
+            {(Object.keys(TITLE_FONTS) as TitleFont[]).map((f) => (
+              <button
+                key={f}
+                onClick={() => setTitleFont(f)}
+                style={{ fontFamily: TITLE_FONTS[f] }}
+                className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
+                  titleFont === f
+                    ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
+                    : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                }`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Font color */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Font Color</label>
+          <div className="flex flex-wrap items-center gap-1">
+            {["#fafafa", "#000000", ...(result?.brand.dominantColors ?? [])].slice(0, 7).map((c, i) => (
+              <button
+                key={`${c}-${i}`}
+                title={c}
+                onClick={() => setTitleColor(c)}
+                className={`h-7 w-7 rounded border transition ${
+                  titleColor === c ? "border-zinc-100 ring-1 ring-zinc-100" : "border-zinc-700 hover:border-zinc-500"
+                }`}
+                style={{ background: c }}
+              />
+            ))}
+            <input
+              type="color"
+              value={toHex(titleColor)}
+              onChange={(e) => setTitleColor(e.target.value)}
+              className="h-7 w-7 bg-transparent cursor-pointer rounded border border-zinc-700"
+              title="Custom color"
+            />
+          </div>
         </div>
 
         {/* Gradient */}
