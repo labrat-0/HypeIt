@@ -6,9 +6,9 @@ import puppeteer from "puppeteer";
 import dns from "node:dns/promises";
 import net from "node:net";
 
-const CAPTURE_TIMEOUT_MS = 60_000;
-const NAV_TIMEOUT_MS = 25_000;
-const VIEWPORT_SETTLE_MS = 700;
+const CAPTURE_TIMEOUT_MS = 45_000;
+const NAV_TIMEOUT_MS = 18_000;
+const VIEWPORT_SETTLE_MS = 450;
 const ALLOW_PRIVATE_CAPTURE = process.env.ALLOW_PRIVATE_CAPTURE === "true";
 
 const VIEWPORTS = {
@@ -62,11 +62,11 @@ function logCapture(event, fields = {}) {
 
 async function waitForFonts(page) {
   await page.evaluate(() =>
-    Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
+    Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 900))])
   ).catch(() => {});
 }
 
-async function waitForMeaningfulContent(page) {
+async function waitForMeaningfulContent(page, timeout = 2500) {
   await page.waitForFunction(() => {
     const body = document.body;
     if (!body) return false;
@@ -81,7 +81,7 @@ async function waitForMeaningfulContent(page) {
         return r.width >= 80 && r.height >= 24 && r.bottom > 0 && r.top < window.innerHeight;
       }).length;
     return text.length >= 80 || visibleImages > 0 || visibleBlocks >= 3;
-  }, { timeout: 8000 }).catch(() => {});
+  }, { timeout }).catch(() => {});
 }
 
 async function settleViewport(page) {
@@ -203,7 +203,7 @@ async function autoScroll(page) {
       for (let y = 0; y < document.body.scrollHeight; y += step) {
         window.scrollTo(0, y);
         await new Promise((r) => setTimeout(r, 90));
-        if (Date.now() - start > 2500) break; // hard cap — stay in capture budget
+        if (Date.now() - start > 1200) break; // hard cap — stay in capture budget
       }
       window.scrollTo(0, 0);
       await new Promise((r) => setTimeout(r, 150));
@@ -278,11 +278,11 @@ async function captureOnce(url, { id, started, setBrowser }) {
       finalUrl: page.url(),
       navError: navError ? shortError(navError) : null,
     });
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, 800));
 
     const hasBody = await page.evaluate(() => Boolean(document.body?.innerText?.trim() || document.body?.children?.length)).catch(() => false);
     if (navError && !hasBody) throw new Error(`page did not load: ${shortError(navError)}`);
-    await waitForMeaningfulContent(page);
+    await waitForMeaningfulContent(page, 3500);
 
     // Best-effort consent/cookie-wall dismissal — these overlays otherwise cover
     // the whole shot. Heuristic by design; failures are swallowed.

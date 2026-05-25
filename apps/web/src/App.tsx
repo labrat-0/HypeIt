@@ -211,38 +211,45 @@ export default function App() {
       return;
     }
     const run = ++captureRun.current;
+    const urls = [url, ...extraUrls].map((u) => u.trim()).filter((u, i) => i === 0 || /^https?:\/\//i.test(u));
     setShowUrlPanel(true);
     setStatus("capturing");
     setError("");
-    setTick("");
+    setTick(`Starting ${urls.length} capture${urls.length === 1 ? "" : "s"}…`);
     try {
-      const r = await capture(url, setTick);
+      const results = await Promise.allSettled(
+        urls.map((u, i) => capture(u, (s) => {
+          if (captureRun.current === run) setTick(`Page ${i + 1}/${urls.length}: ${s}`);
+        }))
+      );
       if (captureRun.current !== run) return;
-      setCaptures([r]);
-      setFrames(["phone"]);
+      const captures = results
+        .filter((r): r is PromiseFulfilledResult<CaptureResult> => r.status === "fulfilled")
+        .map((r) => r.value);
+      const failures = results
+        .map((r, i) => r.status === "rejected" ? `${i + 1}. ${urls[i]}: ${String(r.reason?.message || r.reason)}` : null)
+        .filter(Boolean);
+      if (captures.length === 0) {
+        throw new Error(failures[0] || "No URLs captured.");
+      }
+
+      const r = captures[0];
+      setCaptures(captures);
+      setFrames(captures.map((_capture, i) => (i === 0 ? "phone" : "browser")));
       setActiveSlide(0);
       setColors(pickColors(r.brand.dominantColors));
       setTitle(r.brand.title || "");
       setLogo(null);
       setStatus("ready");
       setShowUrlPanel(false);
+      setTick(failures.length ? `Captured ${captures.length}/${urls.length}. ${failures.length} failed.` : `Captured ${captures.length}/${urls.length}.`);
+      setError(failures.length ? failures.join(" | ") : "");
       const fav =
         r.brand.favicons.find((f) => /\.(png|jpe?g|webp)(\?|$)/i.test(f.href)) ||
         r.brand.favicons.find((f) => !/\.svg/i.test(f.href));
       if (fav) fetchFavicon(fav.href).then((d) => {
         if (captureRun.current === run && d) setLogo(d);
       });
-
-      // Extra pages (sequential — scraper is concurrency=1). Failed extras skip.
-      const valid = extraUrls.filter((u) => /^https?:\/\//i.test(u));
-      for (const u of valid) {
-        try {
-          const er = await capture(u);
-          if (captureRun.current !== run) return;
-          setCaptures((cur) => [...cur, er]);
-          setFrames((cur) => [...cur, "browser"]);
-        } catch { /* skip failed extra */ }
-      }
     } catch (e) {
       setShowUrlPanel(true);
       setStatus("error");

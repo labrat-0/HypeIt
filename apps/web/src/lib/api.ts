@@ -52,8 +52,9 @@ export async function capture(url: string, onTick?: (s: string) => void): Promis
       })
     );
 
-    // Poll up to ~100s (cold scraper wake + nav + settle).
-    for (let i = 0; i < 50; i++) {
+    // Poll up to ~3 minutes. Multi-URL batches can sit behind scraper queue
+    // work, especially while a cold Fly machine starts Chromium.
+    for (let i = 0; i < 90; i++) {
       await new Promise((r) => setTimeout(r, 2000));
       const job = await json(await fetch(`${API}/captures/${id}`));
       onTick?.(job.status);
