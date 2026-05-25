@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
 import { capture, fetchFavicon, type CaptureResult } from "./lib/api";
-import { createStudio, renderMockup, exportGif, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont, type AnimationEffect, type BgMotion, type HypeLayer, type HypeLayerKind } from "./lib/mockup";
+import { createStudio, renderMockup, exportGif, drawMotionBackground, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont, type AnimationEffect, type BgMotion, type HypeLayer, type HypeLayerKind } from "./lib/mockup";
 import { PRESETS, type Preset } from "./lib/presets";
 import { SelectionOverlay } from "./components/SelectionOverlay";
 import { CaptureLoader } from "./components/CaptureLoader";
 import { ShareBar } from "./components/ShareBar";
+import { LooksCarousel, type LookItem } from "./components/LooksCarousel";
+import { canUse } from "./lib/plan";
 
 type Status = "idle" | "capturing" | "ready" | "error";
 type LogoPosition = { x: number; y: number; scale: number; opacity: number };
@@ -71,6 +73,12 @@ const MOTION_TEMPLATES: { name: string; motion: BgMotion; background: BgStyle; e
   { name: "Neon Sweep", motion: "sweep", background: "glass", effect: "slide", intensity: 0.82, colors: ["#06b6d4", "#111827"] },
   { name: "Confetti Spark", motion: "sparkle", background: "burst", effect: "float", intensity: 0.86, colors: ["#f97316", "#111827"] },
   { name: "Deep Orbit", motion: "orbit", background: "radial", effect: "drift", intensity: 0.68, colors: ["#7c3aed", "#020617"] },
+  // Appended (indices 8+) — keep existing indices stable for TEMPLATE_PACKS refs.
+  { name: "Starfield", motion: "starfield", background: "radial", effect: "float", intensity: 0.8, colors: ["#a855f7", "#020617"] },
+  { name: "Confetti", motion: "confetti", background: "burst", effect: "pop", intensity: 0.9, colors: ["#f97316", "#111827"] },
+  { name: "Bokeh", motion: "bokeh", background: "glass", effect: "drift", intensity: 0.75, colors: ["#22d3ee", "#0f172a"] },
+  { name: "Spectrum", motion: "colorcycle", background: "gradient", effect: "pulse", intensity: 0.7, colors: ["#6366f1", "#0f172a"] },
+  { name: "Matrix", motion: "dotdrift", background: "dots", effect: "slide", intensity: 0.6, colors: ["#34d399", "#020617"] },
 ];
 const HYPE_PALETTES = [
   { name: "Volt", accent: "#facc15", ink: "#111827", soft: "#ffffff" },
@@ -135,6 +143,7 @@ function PanelSection({ title, children, defaultOpen = false }: { title: string;
 
 export default function App() {
   const canvasEl = useRef<HTMLCanvasElement>(null);
+  const overlayEl = useRef<HTMLCanvasElement>(null);
   const studio = useRef<Canvas | null>(null);
   const captureRun = useRef(0);
   const renderRun = useRef(0);
@@ -172,6 +181,7 @@ export default function App() {
   const [animationEffect, setAnimationEffect] = useState<AnimationEffect>("float");
   const [bgMotion, setBgMotion] = useState<BgMotion>("none");
   const [bgMotionIntensity, setBgMotionIntensity] = useState(0.6);
+  const [activeLook, setActiveLook] = useState<string | null>(null);
   const [exportingGif, setExportingGif] = useState(false);
   const [showUrlPanel, setShowUrlPanel] = useState(true);
   const [hypeLayers, setHypeLayers] = useState<HypeLayer[]>([]);
@@ -348,6 +358,37 @@ export default function App() {
     applyLayerTemplate(pack.layer, HYPE_PALETTES[pack.palette], mode);
   }
 
+  // Unified "Looks" catalog for the carousel: full template packs, then style-only
+  // presets, then motion-only looks. Premium-tier looks are tagged `pro` and gated
+  // by the paywall seam (canUse) — unlocked while IS_PRO is true.
+  const looks: LookItem[] = [
+    ...TEMPLATE_PACKS.map((p) => {
+      const m = MOTION_TEMPLATES[p.motion];
+      return {
+        name: p.name, kind: "pack" as const, pro: p.layer === "premium",
+        swatch: { colors: m.colors ?? colors, motion: m.motion },
+        apply: () => applyTemplatePack(p),
+      };
+    }),
+    ...PRESETS.map((p) => ({
+      name: p.name, kind: "style" as const,
+      swatch: { colors: p.colors ?? colors, motion: "none" as BgMotion },
+      apply: () => applyPreset(p),
+    })),
+    ...MOTION_TEMPLATES.map((m) => ({
+      name: m.name, kind: "motion" as const,
+      pro: ["bokeh", "colorcycle", "starfield"].includes(m.motion),
+      swatch: { colors: m.colors ?? colors, motion: m.motion },
+      apply: () => applyMotionTemplate(m),
+    })),
+  ];
+
+  function pickLook(item: LookItem) {
+    if (item.pro && !canUse("premiumEffects")) return; // paywall seam (no-op while IS_PRO)
+    item.apply();
+    setActiveLook(item.name);
+  }
+
   useEffect(() => {
     if (canvasEl.current && !studio.current) studio.current = createStudio(canvasEl.current);
     return () => {
@@ -394,6 +435,54 @@ export default function App() {
       });
     }
   }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset, hypeLayers]);
+
+  // Live background-motion preview: animate the overlay canvas over the static
+  // Fabric mockup, reusing the exact draw fn the GIF export uses so they match.
+  // The overlay tracks the responsive Fabric canvas box each frame.
+  useEffect(() => {
+    const overlay = overlayEl.current;
+    if (!overlay || status !== "ready" || bgMotion === "none") {
+      const ctx = overlay?.getContext("2d");
+      if (ctx && overlay) ctx.clearRect(0, 0, overlay.width, overlay.height);
+      return;
+    }
+    const ctx = overlay.getContext("2d");
+    if (!ctx) return;
+    let raf = 0;
+    const PERIOD = 2600; // ms per motion loop
+    const start = performance.now();
+
+    const frame = () => {
+      const base = studio.current?.lowerCanvasEl ?? canvasEl.current;
+      if (base) {
+        const rect = base.getBoundingClientRect();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const cssW = rect.width;
+        const cssH = rect.height;
+        if (cssW > 0 && cssH > 0) {
+          // Align to the Fabric canvas via rect delta against the overlay's
+          // positioned ancestor (the wrapper) — offsetLeft/Top would be relative
+          // to Fabric's own .canvas-container, missing the wrapper padding.
+          const parent = overlay.offsetParent as HTMLElement | null;
+          const pRect = parent?.getBoundingClientRect();
+          overlay.style.left = `${rect.left - (pRect?.left ?? 0)}px`;
+          overlay.style.top = `${rect.top - (pRect?.top ?? 0)}px`;
+          overlay.style.width = `${cssW}px`;
+          overlay.style.height = `${cssH}px`;
+          const bw = Math.round(cssW * dpr);
+          const bh = Math.round(cssH * dpr);
+          if (overlay.width !== bw || overlay.height !== bh) { overlay.width = bw; overlay.height = bh; }
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.clearRect(0, 0, cssW, cssH);
+          const t = ((performance.now() - start) % PERIOD) / PERIOD;
+          drawMotionBackground(ctx, bgMotion, t, cssW, cssH, bgMotionIntensity, colors);
+        }
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [status, bgMotion, bgMotionIntensity, colors, activeSlide, isCombined]);
 
   async function onCapture() {
     if (!/^https?:\/\//i.test(url)) {
@@ -476,7 +565,7 @@ export default function App() {
     if (!studio.current || exportingGif) return;
     setExportingGif(true);
     try {
-      await exportGif(studio.current, `hypeit-${shareHost}-${animationEffect}.gif`, animationEffect, bgMotion, bgMotionIntensity);
+      await exportGif(studio.current, `hypeit-${shareHost}-${animationEffect}.gif`, animationEffect, bgMotion, bgMotionIntensity, colors);
     } finally {
       setExportingGif(false);
     }
@@ -587,8 +676,11 @@ export default function App() {
             </div>
           )}
           <div className={`sticky top-[68px] z-30 max-w-full max-h-[36vh] overflow-auto mx-auto w-full rounded-lg bg-zinc-950/95 pb-2 lg:static lg:z-auto lg:max-w-3xl lg:max-h-[70vh] lg:bg-transparent lg:pb-0 ${status === "capturing" ? "hidden" : ""}`}>
-            <div className="bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
+            <div className="relative bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
               <canvas ref={canvasEl} />
+              {/* Live motion overlay — animates bgMotion over the static mockup.
+                  Positioned/sized in JS to track the responsive Fabric canvas. */}
+              <canvas ref={overlayEl} className="pointer-events-none absolute" style={{ borderRadius: 12 }} />
               {status === "idle" && (
                 <p className="text-zinc-600 text-sm text-center py-20">
                   Paste a public URL to generate a mockup.
@@ -840,36 +932,9 @@ export default function App() {
         </PanelSection>
 
         <PanelSection title="Quick Hype" defaultOpen>
-          <div>
-            <label className="mb-2 block text-xs text-zinc-600">One-tap template packs</label>
-            <div className="grid grid-cols-2 gap-1">
-              {TEMPLATE_PACKS.map((pack) => (
-                <button key={pack.name} onClick={() => applyTemplatePack(pack)} className="rounded-lg border border-zinc-700 bg-zinc-100 px-2 py-2 text-left text-xs font-bold text-zinc-950 transition hover:bg-white">
-                  {pack.name}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="border-t border-zinc-900 pt-3">
-            <label className="mb-2 block text-xs text-zinc-600">Style-only looks</label>
-            <div className="flex flex-wrap gap-1">
-              {PRESETS.map((p) => (
-                <button key={p.name} onClick={() => applyPreset(p)} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100 transition">
-                  {p.name}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="border-t border-zinc-900 pt-3">
-            <label className="mb-2 block text-xs text-zinc-600">Background motion looks</label>
-            <div className="grid grid-cols-2 gap-1">
-              {MOTION_TEMPLATES.map((template) => (
-                <button key={template.name} onClick={() => applyMotionTemplate(template)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-left text-xs text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100">
-                  {template.name}
-                </button>
-              ))}
-            </div>
-          </div>
+          <label className="mb-2 block text-xs text-zinc-600">Swipe looks — packs, styles &amp; motion</label>
+          <LooksCarousel items={looks} activeName={activeLook} onPick={pickLook} />
+          <p className="mt-1 text-[10px] text-zinc-600">Scroll, swipe, or use ‹ › — applies live.</p>
         </PanelSection>
 
         {HypeLayersPanel()}
@@ -967,7 +1032,7 @@ export default function App() {
           )}
           <label className="block text-xs text-zinc-600">Backdrop</label>
           <div className="grid grid-cols-3 gap-1">
-            {(["gradient", "solid", "radial", "grid", "burst", "glass"] as BgStyle[]).map((b) => (
+            {(["gradient", "solid", "radial", "grid", "burst", "glass", "dots"] as BgStyle[]).map((b) => (
               <button key={b} onClick={() => setBackground(b)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${background === b ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
                 {b}
               </button>
@@ -1012,7 +1077,7 @@ export default function App() {
           <div>
             <label className="mb-1 block text-xs text-zinc-600">Moving background</label>
             <div className="grid grid-cols-3 gap-1">
-              {(["none", "aurora", "sparkle", "orbit", "sweep", "grain"] as BgMotion[]).map((motion) => (
+              {(["none", "aurora", "sparkle", "orbit", "sweep", "grain", "starfield", "confetti", "bokeh", "colorcycle", "dotdrift"] as BgMotion[]).map((motion) => (
                 <button key={motion} onClick={() => setBgMotion(motion)} className={`rounded border px-2 py-1.5 text-xs capitalize transition ${bgMotion === motion ? "border-zinc-100 bg-zinc-100 text-zinc-950 font-semibold" : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-600"}`}>
                   {motion}
                 </button>
