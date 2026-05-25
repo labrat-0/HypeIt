@@ -225,30 +225,109 @@ function drawHypeLayers(canvas: Canvas, layers: HypeLayer[], W: number, H: numbe
     }
 
     const fontSize = Math.round((layer.kind === "cta" ? 34 : layer.kind === "price" ? 42 : 30) * layer.size);
-    const width = Math.max(W * (layer.kind === "cta" ? 0.2 : 0.16), layer.text.length * fontSize * 0.58 + 72);
-    const height = fontSize + (layer.kind === "badge" ? 26 : 34);
-    const rx = layer.kind === "price" ? 18 : 999;
+    const width = Math.max(W * (layer.kind === "cta" ? 0.24 : 0.17), layer.text.length * fontSize * 0.58 + 86);
+    const height = fontSize + (layer.kind === "badge" ? 28 : 38);
+
+    if (layer.kind === "cta") {
+      const radius = height / 2;
+      canvas.add(new Rect({
+        left: left + 8, top: top + 10, originX: "center", originY: "center",
+        width, height, rx: radius, ry: radius, fill: "rgba(0,0,0,0.28)",
+        opacity, selectable: false, evented: false,
+      }));
+      canvas.add(new Rect({
+        left, top, originX: "center", originY: "center",
+        width, height, rx: radius, ry: radius, fill: layer.bgColor,
+        opacity, selectable: false, evented: false, shadow,
+      }));
+      canvas.add(new Rect({
+        left, top: top - height * 0.18, originX: "center", originY: "center",
+        width: width * 0.86, height: height * 0.28, rx: radius, ry: radius,
+        fill: "rgba(255,255,255,0.16)", opacity, selectable: false, evented: false,
+      }));
+      canvas.add(new Circle({
+        left: left + width / 2 - height * 0.54, top, originX: "center", originY: "center",
+        radius: height * 0.32, fill: "rgba(255,255,255,0.22)", opacity,
+        selectable: false, evented: false,
+      }));
+      addLayerText(canvas, layer.text, left - height * 0.18, top + 1, {
+        width: width - height * 1.2,
+        fontSize,
+        lineHeight: 1,
+        fontFamily: TITLE_FONTS.sans,
+        fontWeight: "900",
+        fill: layer.color,
+        opacity,
+      });
+      addLayerText(canvas, "→", left + width / 2 - height * 0.54, top, {
+        width: height,
+        fontSize: Math.round(fontSize * 0.85),
+        lineHeight: 1,
+        fontFamily: TITLE_FONTS.sans,
+        fontWeight: "900",
+        fill: layer.color,
+        opacity,
+      });
+      continue;
+    }
+
+    if (layer.kind === "badge") {
+      const angle = -6;
+      canvas.add(new Rect({
+        left: left + 5, top: top + 7, originX: "center", originY: "center",
+        width: width * 1.08, height, rx: 12, ry: 12, angle,
+        fill: "rgba(0,0,0,0.25)", opacity, selectable: false, evented: false,
+      }));
+      canvas.add(new Rect({
+        left, top, originX: "center", originY: "center",
+        width: width * 1.08, height, rx: 12, ry: 12, angle,
+        fill: layer.bgColor, opacity, selectable: false, evented: false, shadow,
+      }));
+      canvas.add(new Rect({
+        left: left - width * 0.42, top, originX: "center", originY: "center",
+        width: 10, height: height * 0.82, rx: 4, ry: 4, angle,
+        fill: layer.color, opacity: opacity * 0.9, selectable: false, evented: false,
+      }));
+      addLayerText(canvas, layer.text.toUpperCase(), left + 4, top, {
+        width,
+        fontSize,
+        lineHeight: 1,
+        fontFamily: TITLE_FONTS.condensed,
+        fontWeight: "900",
+        fill: layer.color,
+        opacity,
+        angle,
+      });
+      continue;
+    }
+
+    const radius = 18;
     canvas.add(new Rect({
-      left,
-      top,
-      originX: "center",
-      originY: "center",
-      width,
-      height,
-      rx,
-      ry: rx,
-      fill: layer.bgColor,
-      opacity,
-      selectable: false,
-      evented: false,
-      shadow,
+      left: left + 7, top: top + 9, originX: "center", originY: "center",
+      width, height, rx: radius, ry: radius, fill: "rgba(0,0,0,0.25)",
+      opacity, selectable: false, evented: false,
     }));
-    addLayerText(canvas, layer.text, left, top + 1, {
-      width: width - 44,
+    canvas.add(new Rect({
+      left, top, originX: "center", originY: "center",
+      width, height, rx: radius, ry: radius, fill: layer.bgColor,
+      opacity, selectable: false, evented: false, shadow,
+    }));
+    canvas.add(new Circle({
+      left: left - width / 2 + height * 0.42, top, originX: "center", originY: "center",
+      radius: height * 0.13, fill: "rgba(0,0,0,0.32)", opacity,
+      selectable: false, evented: false,
+    }));
+    canvas.add(new Rect({
+      left: left - width / 2 + height * 0.72, top, originX: "center", originY: "center",
+      width: 2, height: height * 0.55, fill: "rgba(255,255,255,0.22)", opacity,
+      selectable: false, evented: false,
+    }));
+    addLayerText(canvas, layer.text, left + height * 0.18, top + 1, {
+      width: width - height,
       fontSize,
       lineHeight: 1,
       fontFamily: TITLE_FONTS.sans,
-      fontWeight: "800",
+      fontWeight: "900",
       fill: layer.color,
       opacity,
     });
