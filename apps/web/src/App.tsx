@@ -116,6 +116,8 @@ export default function App() {
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const studio = useRef<Canvas | null>(null);
   const captureRun = useRef(0);
+  const renderRun = useRef(0);
+  const latestRender = useRef<Parameters<typeof renderMockup>[1] | null>(null);
 
   const [url, setUrl] = useState("");
   const [extraUrls, setExtraUrls] = useState<string[]>([]);
@@ -240,6 +242,7 @@ export default function App() {
   // Re-render the active slide whenever inputs change.
   useEffect(() => {
     if (status !== "ready" || captures.length === 0 || !studio.current) return;
+    const run = ++renderRun.current;
     const common = {
       colors, title, logo, logoPos, titleShadow, platform, crop,
       background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset, hypeLayers,
@@ -249,12 +252,20 @@ export default function App() {
         const frame = frames[i] ?? "browser";
         return { frame, screenshot: frame === "phone" ? c.shots.mobile : c.shots.desktop };
       });
-      renderMockup(studio.current, { ...common, screenshot: gridItems[0].screenshot, gridItems, frame: "browser" });
+      const opts = { ...common, screenshot: gridItems[0].screenshot, gridItems, frame: "browser" as FrameKind };
+      latestRender.current = opts;
+      renderMockup(studio.current, opts).then(() => {
+        if (run !== renderRun.current && studio.current && latestRender.current) renderMockup(studio.current, latestRender.current);
+      });
     } else {
       const c = captures[activeSlide] ?? captures[0];
       const f = frames[activeSlide] ?? "phone";
       const screenshot = f === "phone" ? c.shots.mobile : c.shots.desktop;
-      renderMockup(studio.current, { ...common, screenshot, frame: f });
+      const opts = { ...common, screenshot, frame: f };
+      latestRender.current = opts;
+      renderMockup(studio.current, opts).then(() => {
+        if (run !== renderRun.current && studio.current && latestRender.current) renderMockup(studio.current, latestRender.current);
+      });
     }
   }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset, hypeLayers]);
 
