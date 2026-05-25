@@ -111,6 +111,27 @@ const luma = ([r, g, b]: [number, number, number]) => (0.299 * r + 0.587 * g + 0
 const toRgb = ([r, g, b]: number[]) => `rgb(${r | 0}, ${g | 0}, ${b | 0})`;
 const scaleRgb = (p: [number, number, number], f: number) => p.map((v) => Math.max(0, Math.min(255, v * f))) as unknown as number[];
 
+// Normalize user input to a secure URL. Bare hosts ("example.com") get an
+// https:// prefix; http:// is upgraded to https:// (we only capture secure
+// sites); non-web schemes and hostless input are rejected (-> null).
+function toHttps(raw: string): string | null {
+  let s = raw.trim();
+  if (!s) return null;
+  const scheme = s.match(/^([a-z][a-z0-9+.-]*):\/\//i);
+  if (scheme) {
+    if (!/^https?$/i.test(scheme[1])) return null; // ftp:, javascript:, etc.
+    s = s.replace(/^http:\/\//i, "https://");
+  } else {
+    s = "https://" + s.replace(/^\/+/, "");
+  }
+  try {
+    const u = new URL(s);
+    return u.hostname.includes(".") ? u.href : null; // need a real domain
+  } catch {
+    return null;
+  }
+}
+
 function pickColors(palette: string[]): [string, string] {
   const base = rgbParts(palette[0] ?? "#27272a");
   const top = luma(base) > 0.7 ? toRgb(scaleRgb(base, 0.85)) : palette[0] ?? "#27272a";
@@ -485,13 +506,15 @@ export default function App() {
   }, [status, bgMotion, bgMotionIntensity, colors, activeSlide, isCombined]);
 
   async function onCapture() {
-    if (!/^https?:\/\//i.test(url)) {
+    const primary = toHttps(url);
+    if (!primary) {
       setStatus("error");
-      setError("Enter a full URL (https://…)");
+      setError("Enter a valid site, e.g. example.com");
       return;
     }
+    setUrl(primary); // reflect the normalized (https) URL back in the field
     const run = ++captureRun.current;
-    const urls = [url, ...extraUrls].map((u) => u.trim()).filter((u, i) => i === 0 || /^https?:\/\//i.test(u));
+    const urls = [primary, ...extraUrls.map(toHttps).filter((u): u is string => u !== null)];
     setShowUrlPanel(true);
     setStatus("capturing");
     setError("");
@@ -611,7 +634,7 @@ export default function App() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && onCapture()}
-              placeholder="https://your-deployed-site.com"
+              placeholder="your-deployed-site.com"
               className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
             />
             <button
@@ -629,7 +652,7 @@ export default function App() {
                 value={u}
                 onChange={(e) => setExtraUrl(i, e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && onCapture()}
-                placeholder={`https://… (page ${i + 2})`}
+                placeholder={`another-page.com (page ${i + 2})`}
                 className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
               />
               <button
