@@ -43,8 +43,11 @@ function isUsefulColor(c) {
   return sat >= 0.18 && lum > 24 && lum < 244;
 }
 
-// Fraction of pixels equal to the single most common pixel. ~1.0 => blank/flat.
-function blankScore(pngBuffer) {
+// Flatness = fraction of pixels in the single most common color bucket (~1.0 =>
+// one color dominates). distinct = number of buckets holding >=0.5% of pixels.
+// A truly blank page is BOTH flat AND has few distinct colors; a solid-but-
+// designed hero (dark bg + logo + text) is flat but has several distinct buckets.
+function imageStats(pngBuffer) {
   const img = PNG.sync.read(pngBuffer);
   const counts = new Map();
   const { data } = img;
@@ -56,8 +59,13 @@ function blankScore(pngBuffer) {
     total++;
   }
   let top = 0;
-  for (const n of counts.values()) if (n > top) top = n;
-  return total ? top / total : 1;
+  let distinct = 0;
+  const floor = total * 0.0015; // ~0.15%: small logos/text count as distinct regions
+  for (const n of counts.values()) {
+    if (n > top) top = n;
+    if (n >= floor) distinct++;
+  }
+  return { flatness: total ? top / total : 1, distinct };
 }
 
 function scoreBrand(brand) {
@@ -87,8 +95,10 @@ async function run() {
       const r = await capture(url);
       const ms = Date.now() - t0;
       const brand = scoreBrand(r.brand);
-      const blank = Math.max(blankScore(r.shots.mobile), blankScore(r.shots.desktop));
-      rows.push({ url, ok: true, ms, blank: +blank.toFixed(3), isBlank: blank > 0.97, ...brand, weakRender: r.brand.quality?.weakRender ?? null });
+      // Score the flattest of the two shots; a shot is blank only if it is both
+      // flat AND low-distinct (kills solid-but-designed-hero false positives).
+      const stats = [r.shots.mobile, r.shots.desktop].map(imageStats).sort((a, b) => b.flatness - a.flatness)[0];
+      rows.push({ url, ok: true, ms, blank: +stats.flatness.toFixed(3), distinct: stats.distinct, isBlank: stats.flatness > 0.97 && stats.distinct < 8, ...brand, weakRender: r.brand.quality?.weakRender ?? null });
     } catch (err) {
       rows.push({ url, ok: false, ms: Date.now() - t0, error: String(err.message || err) });
     }
