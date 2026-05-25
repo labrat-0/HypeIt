@@ -42,6 +42,8 @@ const SOCIAL_LOGOS = [
   },
 ];
 
+const COMBINED_FRAME_OPTIONS: FrameKind[] = ["phone", "tablet", "browser"];
+
 function rgbParts(c: string): [number, number, number] {
   if (c.startsWith("#")) {
     const h = c.slice(1);
@@ -129,11 +131,14 @@ export default function App() {
   function setActiveFrame(f: FrameKind) {
     setFrames((cur) => cur.map((x, i) => (i === activeSlide ? f : x)));
   }
+  function setFrameAt(index: number, frame: FrameKind) {
+    setFrames((cur) => captures.map((_capture, i) => (i === index ? frame : cur[i] ?? "browser")));
+  }
   function moveLogo(dx: number, dy: number) {
     setLogoPos((cur) => ({ ...cur, x: cur.x + dx, y: cur.y + dy }));
   }
   function applyFrameMix(mix: FrameKind[]) {
-    setFrames((cur) => cur.map((_frame, i) => mix[i % mix.length]));
+    setFrames(() => captures.map((_capture, i) => mix[i % mix.length]));
   }
   function applyPreset(p: Preset) {
     setBackground(p.background);
@@ -510,15 +515,20 @@ export default function App() {
               <button onClick={() => applyFrameMix(["phone"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Phones</button>
               <button onClick={() => applyFrameMix(["tablet", "phone"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Mobile</button>
             </div>
-            <div className="space-y-1">
+            <div className="space-y-2">
               {captures.map((c, i) => (
-                <div key={`${c.host}-${i}`} className="grid grid-cols-[1fr_repeat(4,minmax(0,2.3rem))] items-center gap-1">
-                  <span className="truncate text-[11px] text-zinc-500" title={c.host}>{c.host}</span>
-                  {(["phone", "tablet", "browser", "isolate"] as FrameKind[]).map((f) => (
-                    <button key={f} onClick={() => setFrames((cur) => cur.map((x, idx) => (idx === i ? f : x)))} className={`rounded border px-1 py-1 text-[10px] capitalize ${frames[i] === f ? "border-zinc-100 bg-zinc-100 text-zinc-950" : "border-zinc-800 bg-zinc-900 text-zinc-500 hover:border-zinc-600"}`} title={`${c.host}: ${f}`}>
-                      {f.slice(0, 4)}
+                <div key={`${c.host}-${i}`} className="rounded border border-zinc-900 bg-zinc-950/60 p-2">
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <span className="truncate text-[11px] text-zinc-400" title={c.host}>{i + 1}. {c.host}</span>
+                    <span className="text-[10px] uppercase tracking-wide text-zinc-600">{frames[i] ?? "browser"}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    {COMBINED_FRAME_OPTIONS.map((f) => (
+                    <button key={f} onClick={() => setFrameAt(i, f)} className={`rounded border px-1 py-1.5 text-[10px] capitalize ${frames[i] === f ? "border-zinc-100 bg-zinc-100 text-zinc-950" : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600 hover:text-zinc-100"}`} title={`${c.host}: ${f}`}>
+                      {f}
                     </button>
                   ))}
+                  </div>
                 </div>
               ))}
             </div>
