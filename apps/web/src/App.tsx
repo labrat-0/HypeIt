@@ -21,12 +21,12 @@ function rgbParts(c: string): [number, number, number] {
 }
 const luma = ([r, g, b]: [number, number, number]) => (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 const toRgb = ([r, g, b]: number[]) => `rgb(${r | 0}, ${g | 0}, ${b | 0})`;
-const scale = (p: [number, number, number], f: number) => p.map((v) => Math.max(0, Math.min(255, v * f))) as unknown as number[];
+const scaleRgb = (p: [number, number, number], f: number) => p.map((v) => Math.max(0, Math.min(255, v * f))) as unknown as number[];
 
 function pickColors(palette: string[]): [string, string] {
   const base = rgbParts(palette[0] ?? "#27272a");
-  const top = luma(base) > 0.7 ? toRgb(scale(base, 0.85)) : palette[0] ?? "#27272a";
-  const bottom = toRgb(scale(base, luma(base) > 0.5 ? 0.35 : 0.45));
+  const top = luma(base) > 0.7 ? toRgb(scaleRgb(base, 0.85)) : palette[0] ?? "#27272a";
+  const bottom = toRgb(scaleRgb(base, luma(base) > 0.5 ? 0.35 : 0.45));
   return [top, bottom];
 }
 
@@ -42,18 +42,25 @@ export default function App() {
   const studio = useRef<Canvas | null>(null);
 
   const [url, setUrl] = useState("");
+  const [extraUrls, setExtraUrls] = useState<string[]>([]);
   const [status, setStatus] = useState<Status>("idle");
   const [tick, setTick] = useState("");
   const [error, setError] = useState("");
-  const [result, setResult] = useState<CaptureResult | null>(null);
 
+  // Gallery model: one capture per URL. `frames[i]` is that page's frame.
+  // `activeSlide` selects which renders in the editor; === captures.length means
+  // the "combined" grid slide (only when >1 capture).
+  const [captures, setCaptures] = useState<CaptureResult[]>([]);
+  const [frames, setFrames] = useState<FrameKind[]>([]);
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  // Global style (applies to every slide).
   const [colors, setColors] = useState<[string, string]>(["#27272a", "#09090b"]);
   const [title, setTitle] = useState("");
   const [logo, setLogo] = useState<string | null>(null);
   const [logoPos, setLogoPos] = useState<LogoPosition>({ x: 0, y: 0, scale: 1, opacity: 1 });
   const [titleShadow, setTitleShadow] = useState(1);
   const [platform, setPlatform] = useState<PlatformKey>("twitter");
-  const [frame, setFrame] = useState<FrameKind>("phone");
   const [crop, setCrop] = useState<Crop>({ x: 0.3, y: 0.25, w: 0.4, h: 0.3 });
   const [background, setBackground] = useState<BgStyle>("gradient");
   const [deviceShadow, setDeviceShadow] = useState(1);
@@ -63,6 +70,14 @@ export default function App() {
   const [titleColor, setTitleColor] = useState("#fafafa");
   const [showControls, setShowControls] = useState(false);
 
+  const primary = captures[0] ?? null;
+  const isCombined = captures.length > 1 && activeSlide >= captures.length;
+  const activeCapture = isCombined ? null : captures[activeSlide] ?? null;
+  const activeFrame = frames[activeSlide] ?? "phone";
+
+  function setActiveFrame(f: FrameKind) {
+    setFrames((cur) => cur.map((x, i) => (i === activeSlide ? f : x)));
+  }
   function applyPreset(p: Preset) {
     setBackground(p.background);
     setTitleFont(p.titleFont);
@@ -73,12 +88,6 @@ export default function App() {
     if (p.colors) setColors(p.colors);
   }
 
-  // Multi-URL: `url` is primary (drives brand/colors/logo autofill). `extraUrls`
-  // adds up to 3 more pages (max 4 total); their desktop shots feed the grid.
-  const [extraUrls, setExtraUrls] = useState<string[]>([]);
-  const [extraShots, setExtraShots] = useState<string[]>([]);
-  const [multi, setMulti] = useState(false);
-
   useEffect(() => {
     if (canvasEl.current && !studio.current) studio.current = createStudio(canvasEl.current);
     return () => {
@@ -87,17 +96,23 @@ export default function App() {
     };
   }, []);
 
+  // Re-render the active slide whenever inputs change.
   useEffect(() => {
-    if (status !== "ready" || !result || !studio.current) return;
-    const screenshot = frame === "phone" ? result.shots.mobile : result.shots.desktop;
-    // Grid mode: primary + extra desktop shots. Single device otherwise.
-    const screenshots =
-      multi && extraShots.length > 0 ? [result.shots.desktop, ...extraShots] : undefined;
-    renderMockup(studio.current, {
-      screenshot, screenshots, colors, title, logo, logoPos, titleShadow, platform, frame, crop,
+    if (status !== "ready" || captures.length === 0 || !studio.current) return;
+    const common = {
+      colors, title, logo, logoPos, titleShadow, platform, crop,
       background, deviceShadow, zoom, titlePos, titleFont, titleColor,
-    });
-  }, [status, result, extraShots, multi, colors, title, logo, logoPos, titleShadow, platform, frame, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor]);
+    };
+    if (isCombined) {
+      const screenshots = captures.map((c) => c.shots.desktop);
+      renderMockup(studio.current, { ...common, screenshot: screenshots[0], screenshots, frame: "browser" });
+    } else {
+      const c = captures[activeSlide] ?? captures[0];
+      const f = frames[activeSlide] ?? "phone";
+      const screenshot = f === "phone" ? c.shots.mobile : c.shots.desktop;
+      renderMockup(studio.current, { ...common, screenshot, frame: f });
+    }
+  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor]);
 
   async function onCapture() {
     if (!/^https?:\/\//i.test(url)) {
@@ -108,10 +123,11 @@ export default function App() {
     setStatus("capturing");
     setError("");
     setTick("");
-    setExtraShots([]);
     try {
       const r = await capture(url, setTick);
-      setResult(r);
+      setCaptures([r]);
+      setFrames(["phone"]);
+      setActiveSlide(0);
       setColors(pickColors(r.brand.dominantColors));
       setTitle(r.brand.title || "");
       setLogo(null);
@@ -121,21 +137,14 @@ export default function App() {
         r.brand.favicons.find((f) => !/\.svg/i.test(f.href));
       if (fav) fetchFavicon(fav.href).then((d) => d && setLogo(d));
 
-      // Capture extra pages (sequential — scraper is concurrency=1 anyway).
-      // Best-effort: a failed extra is skipped, not fatal to the whole render.
+      // Extra pages (sequential — scraper is concurrency=1). Failed extras skip.
       const valid = extraUrls.filter((u) => /^https?:\/\//i.test(u));
-      if (valid.length > 0) {
-        const shots: string[] = [];
-        for (const u of valid) {
-          try {
-            const er = await capture(u);
-            shots.push(er.shots.desktop);
-          } catch { /* skip failed extra */ }
-        }
-        if (shots.length > 0) {
-          setExtraShots(shots);
-          setMulti(true);
-        }
+      for (const u of valid) {
+        try {
+          const er = await capture(u);
+          setCaptures((cur) => [...cur, er]);
+          setFrames((cur) => [...cur, "browser"]);
+        } catch { /* skip failed extra */ }
       }
     } catch (e) {
       setStatus("error");
@@ -162,12 +171,13 @@ export default function App() {
   }
 
   const isReady = status === "ready";
+  const shareHost = isCombined ? "combined" : activeCapture?.host ?? "site";
 
   return (
-    <div className="min-h-screen flex flex-col pb-16">
+    <div className="min-h-screen flex flex-col">
       {/* Header */}
       <header className="border-b border-zinc-800 px-4 py-4 sticky top-0 bg-zinc-950/95 backdrop-blur z-40">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
+        <div className="max-w-[90rem] mx-auto flex items-center justify-between">
           <h1 className="text-3xl font-semibold tracking-tight">
             Hype<span className="text-zinc-500">It</span>
           </h1>
@@ -185,27 +195,24 @@ export default function App() {
 
       {/* URL Input */}
       <div className="border-b border-zinc-800 px-4 py-4 bg-zinc-900/40">
-        <div className="max-w-7xl mx-auto space-y-2">
+        <div className="max-w-[90rem] mx-auto space-y-2">
           <div className="flex gap-2">
             <input
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && onCapture()}
               placeholder="https://your-deployed-site.com"
-              className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm
-                         placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
+              className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
             />
             <button
               onClick={onCapture}
               disabled={status === "capturing"}
-              className="bg-zinc-100 text-zinc-950 rounded-md px-5 py-2 text-sm font-semibold
-                         hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              className="bg-zinc-100 text-zinc-950 rounded-md px-5 py-2 text-sm font-semibold hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
             >
               {status === "capturing" ? `capturing…` : "HypeIt"}
             </button>
           </div>
 
-          {/* Extra URLs (up to 3 more = 4 total) */}
           {extraUrls.map((u, i) => (
             <div key={i} className="flex gap-2">
               <input
@@ -213,8 +220,7 @@ export default function App() {
                 onChange={(e) => setExtraUrl(i, e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && onCapture()}
                 placeholder={`https://… (page ${i + 2})`}
-                className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm
-                           placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
+                className="flex-1 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 text-sm placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
               />
               <button
                 onClick={() => removeExtraUrl(i)}
@@ -235,8 +241,7 @@ export default function App() {
                 + add page <span className="text-zinc-600">(up to 4)</span>
               </button>
             )}
-            {/* Discovered sub-pages from the primary capture */}
-            {result?.brand.links?.slice(0, 6).map((l) => (
+            {primary?.brand.links?.slice(0, 6).map((l) => (
               <button
                 key={l.href}
                 onClick={() => extraUrls.length < 3 && addExtraUrl(l.href)}
@@ -249,22 +254,26 @@ export default function App() {
             ))}
           </div>
         </div>
-        {status === "error" && <p className="text-red-400 text-xs mt-3 max-w-7xl mx-auto">⚠ {error}</p>}
+        {status === "error" && <p className="text-red-400 text-xs mt-3 max-w-[90rem] mx-auto">⚠ {error}</p>}
       </div>
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col lg:flex-row px-4 py-6 max-w-7xl mx-auto w-full gap-6">
-        {/* Canvas */}
+      {/* Studio: [ Sources | Canvas | Style ] on desktop. */}
+      <div className="flex-1 flex flex-col lg:flex-row px-4 py-6 max-w-[90rem] mx-auto w-full gap-6">
+        {/* Left — Sources / pages / logo (desktop) */}
+        <aside className={`hidden lg:block w-60 shrink-0 space-y-4 overflow-y-auto max-h-[calc(100vh-220px)] ${isReady ? "" : "opacity-40 pointer-events-none"}`}>
+          {SourcesPanel()}
+        </aside>
+
+        {/* Center — canvas + loader */}
         <div className="flex-1 min-w-0 space-y-3">
-          {isReady && frame === "isolate" && result && (
-            <SelectionOverlay src={result.shots.desktop} crop={crop} onChange={setCrop} />
+          {isReady && !isCombined && activeFrame === "isolate" && activeCapture && (
+            <SelectionOverlay src={activeCapture.shots.desktop} crop={crop} onChange={setCrop} />
           )}
           {status === "capturing" && (
             <div className="max-w-full lg:max-w-3xl mx-auto w-full">
               <CaptureLoader tick={tick} />
             </div>
           )}
-          {/* Canvas stays mounted (Fabric owns the node); hidden while capturing. */}
           <div className={`max-w-full lg:max-w-3xl max-h-[50vh] lg:max-h-[70vh] overflow-auto mx-auto w-full ${status === "capturing" ? "hidden" : ""}`}>
             <div className="bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
               <canvas ref={canvasEl} />
@@ -277,31 +286,22 @@ export default function App() {
           </div>
         </div>
 
-        {/* Controls — Desktop Sidebar */}
-        <aside className={`hidden lg:block w-64 space-y-4 overflow-y-auto max-h-[calc(100vh-300px)] ${
-          isReady ? "" : "opacity-40 pointer-events-none"
-        }`}>
-          {/* Call as a function, NOT <Controls /> — rendering it as a child
-              component remounts the whole panel each keystroke and steals input
-              focus (mobile keyboard closes). Inlining keeps element identity. */}
-          {Controls()}
+        {/* Right — Style (desktop) */}
+        <aside className={`hidden lg:block w-64 shrink-0 space-y-4 overflow-y-auto max-h-[calc(100vh-220px)] ${isReady ? "" : "opacity-40 pointer-events-none"}`}>
+          {StylePanel()}
         </aside>
 
-        {/* Mobile Controls Modal */}
+        {/* Mobile drawer — Sources then Style */}
         {showControls && (
           <div className="fixed inset-0 bg-black/50 z-50 lg:hidden" onClick={() => setShowControls(false)}>
-            <div className="absolute bottom-0 left-0 right-0 bg-zinc-950 border-t border-zinc-800 rounded-t-lg max-h-[75vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-              <div className="p-4 space-y-4">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-sm font-semibold text-zinc-100">Studio Controls</h2>
-                  <button
-                    onClick={() => setShowControls(false)}
-                    className="text-zinc-400 hover:text-zinc-200 text-lg w-6 h-6 flex items-center justify-center"
-                  >
-                    ✕
-                  </button>
+            <div className="absolute bottom-0 left-0 right-0 bg-zinc-950 border-t border-zinc-800 rounded-t-lg max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+              <div className="p-4 space-y-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-zinc-100">Studio</h2>
+                  <button onClick={() => setShowControls(false)} className="text-zinc-400 hover:text-zinc-200 text-lg w-6 h-6 flex items-center justify-center">✕</button>
                 </div>
-                {Controls()}
+                {SourcesPanel()}
+                <div className="border-t border-zinc-800 pt-4 space-y-4">{StylePanel()}</div>
               </div>
             </div>
           </div>
@@ -323,7 +323,91 @@ export default function App() {
     </div>
   );
 
-  function Controls() {
+  // ---- Left panel: which pages, how each is framed, logo ----
+  function SourcesPanel() {
+    const frameOpts: FrameKind[] = ["phone", "tablet", "browser", "isolate"];
+    return (
+      <>
+        {captures.length > 0 && (
+          <div>
+            <label className="block text-xs text-zinc-500 mb-2 font-semibold">Pages</label>
+            <div className="space-y-2">
+              {captures.map((c, i) => (
+                <div
+                  key={i}
+                  className={`rounded border p-2 ${activeSlide === i ? "border-zinc-500 bg-zinc-900" : "border-zinc-800 bg-zinc-900/40"}`}
+                >
+                  <button
+                    onClick={() => setActiveSlide(i)}
+                    className="block w-full truncate text-left text-xs text-zinc-200 mb-1.5"
+                    title={c.host}
+                  >
+                    {activeSlide === i ? "▸ " : ""}{c.host}
+                  </button>
+                  <div className="grid grid-cols-4 gap-1">
+                    {frameOpts.map((f) => (
+                      <button
+                        key={f}
+                        onClick={() => {
+                          setActiveSlide(i);
+                          setFrames((cur) => cur.map((x, idx) => (idx === i ? f : x)));
+                        }}
+                        title={f}
+                        className={`text-[10px] rounded px-1 py-1 border capitalize transition ${
+                          frames[i] === f
+                            ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
+                            : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-600"
+                        }`}
+                      >
+                        {f.slice(0, 4)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+
+              {captures.length > 1 && (
+                <button
+                  onClick={() => setActiveSlide(captures.length)}
+                  className={`w-full text-left text-xs rounded border px-2 py-2 transition ${
+                    isCombined ? "border-zinc-500 bg-zinc-900 text-zinc-100 font-semibold" : "border-zinc-800 bg-zinc-900/40 text-zinc-300 hover:border-zinc-600"
+                  }`}
+                >
+                  {isCombined ? "▸ " : ""}Combined grid <span className="text-zinc-600">PRO</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Logo */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Logo</label>
+          <input type="file" accept="image/*" onChange={onLogoFile} className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border file:border-zinc-800 file:text-xs file:bg-zinc-900 file:text-zinc-100 hover:file:border-zinc-600" />
+        </div>
+
+        {logo && (
+          <div className="space-y-3">
+            <div>
+              <label className="text-xs text-zinc-600 block mb-1">Logo scale</label>
+              <input type="range" min="0.5" max="2" step="0.1" value={logoPos.scale}
+                onChange={(e) => setLogoPos({ ...logoPos, scale: parseFloat(e.target.value) })} className="w-full" />
+              <span className="text-xs text-zinc-600">{(logoPos.scale * 100).toFixed(0)}%</span>
+            </div>
+            <div>
+              <label className="text-xs text-zinc-600 block mb-1">Logo opacity</label>
+              <input type="range" min="0" max="1" step="0.05" value={logoPos.opacity}
+                onChange={(e) => setLogoPos({ ...logoPos, opacity: parseFloat(e.target.value) })} className="w-full" />
+              <span className="text-xs text-zinc-600">{(logoPos.opacity * 100).toFixed(0)}%</span>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  // ---- Right panel: global styling + share ----
+  function StylePanel() {
     return (
       <>
         {/* Platform */}
@@ -333,14 +417,9 @@ export default function App() {
             {(Object.keys(PLATFORMS) as PlatformKey[]).map((k) => (
               <button
                 key={k}
-                onClick={() => {
-                  setPlatform(k);
-                  setShowControls(false);
-                }}
+                onClick={() => setPlatform(k)}
                 className={`w-full text-left text-xs rounded px-2 py-1.5 border transition ${
-                  platform === k
-                    ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
-                    : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                  platform === k ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
                 }`}
               >
                 {PLATFORMS[k].label}
@@ -365,28 +444,25 @@ export default function App() {
           </div>
         </div>
 
-        {/* Frame */}
-        <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Frame</label>
-          <div className="grid grid-cols-2 gap-1">
-            {(["phone", "tablet", "browser", "isolate"] as FrameKind[]).map((f) => (
-              <button
-                key={f}
-                onClick={() => {
-                  setFrame(f);
-                  setShowControls(false);
-                }}
-                className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
-                  frame === f
-                    ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
-                    : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
-                }`}
-              >
-                {f}
-              </button>
-            ))}
+        {/* Frame of the active page (hidden for the combined grid) */}
+        {!isCombined && (
+          <div>
+            <label className="block text-xs text-zinc-500 mb-2 font-semibold">Frame</label>
+            <div className="grid grid-cols-2 gap-1">
+              {(["phone", "tablet", "browser", "isolate"] as FrameKind[]).map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setActiveFrame(f)}
+                  className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
+                    activeFrame === f ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                  }`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Title */}
         <div>
@@ -409,9 +485,7 @@ export default function App() {
                 onClick={() => setTitleFont(f)}
                 style={{ fontFamily: TITLE_FONTS[f] }}
                 className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
-                  titleFont === f
-                    ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
-                    : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                  titleFont === f ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
                 }`}
               >
                 {f}
@@ -424,14 +498,12 @@ export default function App() {
         <div>
           <label className="block text-xs text-zinc-500 mb-2 font-semibold">Font Color</label>
           <div className="flex flex-wrap items-center gap-1">
-            {["#fafafa", "#000000", ...(result?.brand.dominantColors ?? [])].slice(0, 7).map((c, i) => (
+            {["#fafafa", "#000000", ...(primary?.brand.dominantColors ?? [])].slice(0, 7).map((c, i) => (
               <button
                 key={`${c}-${i}`}
                 title={c}
                 onClick={() => setTitleColor(c)}
-                className={`h-7 w-7 rounded border transition ${
-                  titleColor === c ? "border-zinc-100 ring-1 ring-zinc-100" : "border-zinc-700 hover:border-zinc-500"
-                }`}
+                className={`h-7 w-7 rounded border transition ${titleColor === c ? "border-zinc-100 ring-1 ring-zinc-100" : "border-zinc-700 hover:border-zinc-500"}`}
                 style={{ background: c }}
               />
             ))}
@@ -464,9 +536,9 @@ export default function App() {
               />
             ))}
           </div>
-          {result && result.brand.dominantColors.length > 0 && (
+          {primary && primary.brand.dominantColors.length > 0 && (
             <div className="flex gap-1 mt-3 flex-wrap">
-              {result.brand.dominantColors.map((c, i) => (
+              {primary.brand.dominantColors.map((c, i) => (
                 <button
                   key={i}
                   title={c}
@@ -479,76 +551,8 @@ export default function App() {
           )}
         </div>
 
-        {/* Logo */}
+        {/* Backdrop */}
         <div>
-          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Logo</label>
-          <input type="file" accept="image/*" onChange={onLogoFile} className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border file:border-zinc-800 file:text-xs file:bg-zinc-900 file:text-zinc-100 hover:file:border-zinc-600" />
-        </div>
-
-        {/* Logo Positioning */}
-        {logo && (
-          <div className="border-t border-zinc-800 pt-4 space-y-3">
-            <label className="block text-xs text-zinc-500 font-semibold">Logo Position & Scale</label>
-
-            <div>
-              <label className="text-xs text-zinc-600 block mb-1">Scale</label>
-              <input
-                type="range"
-                min="0.5"
-                max="2"
-                step="0.1"
-                value={logoPos.scale}
-                onChange={(e) => setLogoPos({ ...logoPos, scale: parseFloat(e.target.value) })}
-                className="w-full"
-              />
-              <span className="text-xs text-zinc-600">{(logoPos.scale * 100).toFixed(0)}%</span>
-            </div>
-
-            <div>
-              <label className="text-xs text-zinc-600 block mb-1">Opacity</label>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.05"
-                value={logoPos.opacity}
-                onChange={(e) => setLogoPos({ ...logoPos, opacity: parseFloat(e.target.value) })}
-                className="w-full"
-              />
-              <span className="text-xs text-zinc-600">{(logoPos.opacity * 100).toFixed(0)}%</span>
-            </div>
-          </div>
-        )}
-
-        {/* Multi-source mode (only when extra pages captured) */}
-        {extraShots.length > 0 && (
-          <div>
-            <label className="block text-xs text-zinc-500 mb-2 font-semibold">
-              Composition <span className="text-zinc-600">PRO</span>
-            </label>
-            <div className="grid grid-cols-2 gap-1">
-              {[
-                ["single", "Single"],
-                ["grid", "Grid"],
-              ].map(([v, lbl]) => (
-                <button
-                  key={v}
-                  onClick={() => setMulti(v === "grid")}
-                  className={`text-xs rounded px-2 py-1.5 border transition ${
-                    (v === "grid") === multi
-                      ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
-                      : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Layout */}
-        <div className="border-t border-zinc-800 pt-4">
           <label className="block text-xs text-zinc-500 mb-2 font-semibold">Backdrop</label>
           <div className="grid grid-cols-3 gap-1">
             {(["gradient", "solid", "radial"] as BgStyle[]).map((b) => (
@@ -556,9 +560,7 @@ export default function App() {
                 key={b}
                 onClick={() => setBackground(b)}
                 className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
-                  background === b
-                    ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
-                    : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                  background === b ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
                 }`}
               >
                 {b}
@@ -576,9 +578,7 @@ export default function App() {
                 key={p}
                 onClick={() => setTitlePos(p)}
                 className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
-                  titlePos === p
-                    ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
-                    : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                  titlePos === p ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
                 }`}
               >
                 {p}
@@ -587,31 +587,28 @@ export default function App() {
           </div>
         </div>
 
-        {/* Effects sliders */}
+        {/* Effects */}
         <div className="space-y-3">
           <div>
             <label className="text-xs text-zinc-600 block mb-1">Device size</label>
-            <input type="range" min="0.7" max="1.15" step="0.05" value={zoom}
-              onChange={(e) => setZoom(parseFloat(e.target.value))} className="w-full" />
+            <input type="range" min="0.7" max="1.15" step="0.05" value={zoom} onChange={(e) => setZoom(parseFloat(e.target.value))} className="w-full" />
             <span className="text-xs text-zinc-600">{(zoom * 100).toFixed(0)}%</span>
           </div>
           <div>
             <label className="text-xs text-zinc-600 block mb-1">Device shadow</label>
-            <input type="range" min="0" max="1" step="0.1" value={deviceShadow}
-              onChange={(e) => setDeviceShadow(parseFloat(e.target.value))} className="w-full" />
+            <input type="range" min="0" max="1" step="0.1" value={deviceShadow} onChange={(e) => setDeviceShadow(parseFloat(e.target.value))} className="w-full" />
             <span className="text-xs text-zinc-600">{(deviceShadow * 100).toFixed(0)}%</span>
           </div>
           <div>
             <label className="text-xs text-zinc-600 block mb-1">Title shadow</label>
-            <input type="range" min="0" max="1" step="0.1" value={titleShadow}
-              onChange={(e) => setTitleShadow(parseFloat(e.target.value))} className="w-full" />
+            <input type="range" min="0" max="1" step="0.1" value={titleShadow} onChange={(e) => setTitleShadow(parseFloat(e.target.value))} className="w-full" />
             <span className="text-xs text-zinc-600">{(titleShadow * 100).toFixed(0)}%</span>
           </div>
         </div>
 
         {/* Share + export */}
         <div className="border-t border-zinc-800 pt-4">
-          <ShareBar canvas={studio.current} title={title} host={result?.host ?? "site"} />
+          <ShareBar canvas={studio.current} title={title} host={shareHost} />
         </div>
       </>
     );
