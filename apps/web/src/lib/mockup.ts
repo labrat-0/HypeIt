@@ -36,6 +36,7 @@ export interface Crop { x: number; y: number; w: number; h: number; }
 
 export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass";
 export type AnimationEffect = "float" | "pop" | "spotlight" | "drift" | "pulse" | "slide";
+export type BgMotion = "none" | "aurora" | "sparkle" | "orbit" | "sweep" | "grain";
 export type HypeLayerKind = "headline" | "cta" | "emoji" | "arrow" | "badge" | "price";
 
 export interface HypeLayer {
@@ -663,8 +664,66 @@ function easeOutBack(t: number) {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
+function drawMotionBackground(ctx: CanvasRenderingContext2D, motion: BgMotion, t: number, w: number, h: number, intensity: number) {
+  const a = Math.max(0, Math.min(1, intensity));
+  if (motion === "none" || a <= 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+
+  if (motion === "aurora") {
+    for (let i = 0; i < 3; i++) {
+      const x = w * (0.18 + i * 0.32 + Math.sin(t * Math.PI * 2 + i) * 0.08);
+      const y = h * (0.22 + Math.cos(t * Math.PI * 2 + i * 1.7) * 0.11);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, Math.max(w, h) * 0.42);
+      g.addColorStop(0, `rgba(${i === 0 ? "34,211,238" : i === 1 ? "244,114,182" : "250,204,21"},${0.2 * a})`);
+      g.addColorStop(0.55, `rgba(255,255,255,${0.045 * a})`);
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+  } else if (motion === "sparkle") {
+    ctx.fillStyle = `rgba(255,255,255,${0.18 * a})`;
+    for (let i = 0; i < 28; i++) {
+      const x = ((i * 97 + t * w * 0.28) % (w + 40)) - 20;
+      const y = (Math.sin(i * 12.989) * 43758.5453 % 1) * h;
+      const r = 1 + ((i * 7) % 4);
+      ctx.globalAlpha = (0.2 + Math.abs(Math.sin(t * Math.PI * 2 + i)) * 0.8) * a;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (motion === "orbit") {
+    ctx.strokeStyle = `rgba(255,255,255,${0.16 * a})`;
+    ctx.lineWidth = Math.max(2, w * 0.004);
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.52, w * (0.34 + i * 0.08), h * (0.16 + i * 0.035), t * Math.PI * 2 + i * 0.7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  } else if (motion === "sweep") {
+    const x = -w * 0.35 + t * w * 1.7;
+    const g = ctx.createLinearGradient(x, 0, x + w * 0.32, h);
+    g.addColorStop(0, "rgba(255,255,255,0)");
+    g.addColorStop(0.5, `rgba(255,255,255,${0.24 * a})`);
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  } else if (motion === "grain") {
+    ctx.globalCompositeOperation = "overlay";
+    for (let y = 0; y < h; y += 6) {
+      for (let x = 0; x < w; x += 6) {
+        const n = Math.sin((x * 12.9898 + y * 78.233 + t * 900) * 0.01) * 43758.5453;
+        ctx.fillStyle = `rgba(255,255,255,${((n - Math.floor(n)) * 0.08) * a})`;
+        ctx.fillRect(x, y, 4, 4);
+      }
+    }
+  }
+
+  ctx.restore();
+}
+
 /** Export a lightweight animated GIF from the final composed canvas. */
-export async function exportGif(canvas: Canvas, filename: string, effect: AnimationEffect): Promise<void> {
+export async function exportGif(canvas: Canvas, filename: string, effect: AnimationEffect, motion: BgMotion = "none", motionIntensity = 0.6): Promise<void> {
   const source = await loadBitmap(canvas.toDataURL({ format: "png", multiplier: 1 }));
   const maxW = 720;
   const scale = Math.min(1, maxW / source.width);
@@ -721,6 +780,7 @@ export async function exportGif(canvas: Canvas, filename: string, effect: Animat
       ctx.drawImage(source, 0, 0, w, h);
     }
     ctx.restore();
+    drawMotionBackground(ctx, motion, t, w, h, motionIntensity);
 
     const data = ctx.getImageData(0, 0, w, h).data;
     const palette = quantize(data, 128);
