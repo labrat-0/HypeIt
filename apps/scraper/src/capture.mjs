@@ -8,6 +8,7 @@ import net from "node:net";
 
 const CAPTURE_TIMEOUT_MS = 60_000;
 const NAV_TIMEOUT_MS = 25_000;
+const VIEWPORT_SETTLE_MS = 700;
 const ALLOW_PRIVATE_CAPTURE = process.env.ALLOW_PRIVATE_CAPTURE === "true";
 
 const VIEWPORTS = {
@@ -57,6 +58,38 @@ function shortError(err) {
 
 function logCapture(event, fields = {}) {
   console.log(JSON.stringify({ scope: "capture", event, ...fields }));
+}
+
+async function waitForFonts(page) {
+  await page.evaluate(() =>
+    Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
+  ).catch(() => {});
+}
+
+async function waitForMeaningfulContent(page) {
+  await page.waitForFunction(() => {
+    const body = document.body;
+    if (!body) return false;
+    const text = body.innerText.replace(/\s+/g, " ").trim();
+    const visibleImages = [...document.images].filter((img) => {
+      const r = img.getBoundingClientRect();
+      return r.width >= 80 && r.height >= 60 && img.complete && img.naturalWidth > 0;
+    }).length;
+    const visibleBlocks = [...document.querySelectorAll("main, header, section, article, [data-hypeit-ready], h1, h2, p, img, canvas, video")]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width >= 80 && r.height >= 24 && r.bottom > 0 && r.top < window.innerHeight;
+      }).length;
+    return text.length >= 80 || visibleImages > 0 || visibleBlocks >= 3;
+  }, { timeout: 8000 }).catch(() => {});
+}
+
+async function settleViewport(page) {
+  // Give responsive apps one paint cycle after viewport changes, then wait for
+  // page-level signals that usually indicate the hero is not still blank.
+  await new Promise((r) => setTimeout(r, VIEWPORT_SETTLE_MS));
+  await waitForMeaningfulContent(page);
+  await waitForFonts(page);
 }
 
 function isPrivateIp(ip) {
@@ -249,6 +282,7 @@ async function captureOnce(url, { id, started, setBrowser }) {
 
     const hasBody = await page.evaluate(() => Boolean(document.body?.innerText?.trim() || document.body?.children?.length)).catch(() => false);
     if (navError && !hasBody) throw new Error(`page did not load: ${shortError(navError)}`);
+    await waitForMeaningfulContent(page);
 
     // Best-effort consent/cookie-wall dismissal — these overlays otherwise cover
     // the whole shot. Heuristic by design; failures are swallowed.
@@ -261,9 +295,7 @@ async function captureOnce(url, { id, started, setBrowser }) {
 
     // Wait for web fonts so text isn't captured mid-FOUT (bounded — never hang).
     mark("fonts:start");
-    await page.evaluate(() =>
-      Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
-    ).catch(() => {});
+    await waitForFonts(page);
 
     mark("brand:start");
     const brand = await page.evaluate(scrapeBrand);
@@ -272,6 +304,7 @@ async function captureOnce(url, { id, started, setBrowser }) {
     for (const [name, vp] of Object.entries(VIEWPORTS)) {
       mark("screenshot:start", { viewport: name });
       await page.setViewport(vp);
+      await settleViewport(page);
       shots[name] = await page.screenshot({ type: "png" }); // viewport only
       mark("screenshot:done", { viewport: name, bytes: shots[name].length });
     }
