@@ -36,6 +36,19 @@ export interface Crop { x: number; y: number; w: number; h: number; }
 
 export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass";
 export type AnimationEffect = "float" | "pop" | "spotlight" | "drift" | "pulse" | "slide";
+export type HypeLayerKind = "headline" | "cta" | "emoji" | "arrow" | "badge" | "price";
+
+export interface HypeLayer {
+  id: string;
+  kind: HypeLayerKind;
+  text: string;
+  x: number; // normalized 0..1
+  y: number; // normalized 0..1
+  size: number; // multiplier
+  color: string;
+  bgColor: string;
+  opacity: number;
+}
 
 export interface MockupOptions {
   screenshot: string; // data URL: mobile for phone, desktop for browser/isolate
@@ -56,6 +69,7 @@ export interface MockupOptions {
   titleColor?: string; // title fill color (default "#fafafa")
   screenshots?: string[]; // 2-4 shots → grid layout (overrides single `screenshot`)
   gridItems?: { screenshot: string; frame: FrameKind }[]; // 2-4 framed shots for combined layouts
+  hypeLayers?: HypeLayer[];
 }
 
 const BEZEL = "#0a0a0a";
@@ -158,7 +172,86 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
     canvas.add(logo);
   }
 
+  drawHypeLayers(canvas, opts.hypeLayers ?? [], W, H);
   canvas.renderAll();
+}
+
+function addLayerText(canvas: Canvas, text: string, left: number, top: number, options: Partial<ConstructorParameters<typeof Textbox>[1]>) {
+  canvas.add(new Textbox(text, {
+    left,
+    top,
+    originX: "center",
+    originY: "center",
+    textAlign: "center",
+    selectable: false,
+    evented: false,
+    ...options,
+  }));
+}
+
+function drawHypeLayers(canvas: Canvas, layers: HypeLayer[], W: number, H: number) {
+  for (const layer of layers) {
+    if (layer.opacity <= 0) continue;
+    const left = layer.x * W;
+    const top = layer.y * H;
+    const opacity = layer.opacity;
+    const shadow = new Shadow({ color: "rgba(0,0,0,0.35)", blur: 18, offsetX: 0, offsetY: 8 });
+
+    if (layer.kind === "headline") {
+      addLayerText(canvas, layer.text, left, top, {
+        width: W * 0.52,
+        fontSize: Math.round(58 * layer.size),
+        fontFamily: TITLE_FONTS.rounded,
+        fontWeight: "800",
+        fill: layer.color,
+        opacity,
+        shadow,
+      });
+      continue;
+    }
+
+    if (layer.kind === "emoji" || layer.kind === "arrow") {
+      addLayerText(canvas, layer.text, left, top, {
+        width: W * 0.22,
+        fontSize: Math.round((layer.kind === "arrow" ? 112 : 78) * layer.size),
+        fontFamily: "system-ui, 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif",
+        fontWeight: "800",
+        fill: layer.color,
+        opacity,
+        shadow,
+      });
+      continue;
+    }
+
+    const fontSize = Math.round((layer.kind === "cta" ? 34 : layer.kind === "price" ? 42 : 30) * layer.size);
+    const width = Math.max(W * (layer.kind === "cta" ? 0.2 : 0.16), layer.text.length * fontSize * 0.58 + 72);
+    const height = fontSize + (layer.kind === "badge" ? 26 : 34);
+    const rx = layer.kind === "price" ? 18 : 999;
+    canvas.add(new Rect({
+      left,
+      top,
+      originX: "center",
+      originY: "center",
+      width,
+      height,
+      rx,
+      ry: rx,
+      fill: layer.bgColor,
+      opacity,
+      selectable: false,
+      evented: false,
+      shadow,
+    }));
+    addLayerText(canvas, layer.text, left, top + 1, {
+      width: width - 44,
+      fontSize,
+      lineHeight: 1,
+      fontFamily: TITLE_FONTS.sans,
+      fontWeight: "800",
+      fill: layer.color,
+      opacity,
+    });
+  }
 }
 
 const dropShadow = () =>
