@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
 import { capture, fetchFavicon, type CaptureResult } from "./lib/api";
-import { createStudio, renderMockup, exportGif, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont, type AnimationEffect } from "./lib/mockup";
+import { createStudio, renderMockup, exportGif, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont, type AnimationEffect, type HypeLayer, type HypeLayerKind } from "./lib/mockup";
 import { PRESETS, type Preset } from "./lib/presets";
 import { SelectionOverlay } from "./components/SelectionOverlay";
 import { CaptureLoader } from "./components/CaptureLoader";
@@ -141,6 +141,8 @@ export default function App() {
   const [animationEffect, setAnimationEffect] = useState<AnimationEffect>("float");
   const [exportingGif, setExportingGif] = useState(false);
   const [showUrlPanel, setShowUrlPanel] = useState(true);
+  const [hypeLayers, setHypeLayers] = useState<HypeLayer[]>([]);
+  const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
 
   const primary = captures[0] ?? null;
   const isCombined = captures.length > 1 && activeSlide >= captures.length;
@@ -165,6 +167,42 @@ export default function App() {
   function refreshStudio() {
     window.location.reload();
   }
+  function layerColors() {
+    const accent = primary?.brand.dominantColors?.[0] ?? colors[0] ?? "#f97316";
+    const dark = luma(rgbParts(accent)) > 0.62 ? "#09090b" : "#fafafa";
+    return { accent, dark };
+  }
+  function addHypeLayer(kind: HypeLayerKind, text?: string) {
+    const { accent, dark } = layerColors();
+    const defaults: Record<HypeLayerKind, Partial<HypeLayer>> = {
+      headline: { text: text || primary?.brand.title || title || "Launch-ready in minutes", x: 0.5, y: 0.15, size: 0.9, color: "#ffffff", bgColor: accent },
+      cta: { text: text || "Get it now", x: 0.78, y: 0.84, size: 1, color: dark, bgColor: accent },
+      emoji: { text: text || "🔥", x: 0.18, y: 0.22, size: 1, color: "#ffffff", bgColor: accent },
+      arrow: { text: text || "↗", x: 0.72, y: 0.26, size: 1, color: accent, bgColor: accent },
+      badge: { text: text || "NEW", x: 0.22, y: 0.78, size: 1, color: dark, bgColor: accent },
+      price: { text: text || "$19", x: 0.78, y: 0.18, size: 1, color: dark, bgColor: accent },
+    };
+    const layer: HypeLayer = {
+      id: crypto.randomUUID(),
+      kind,
+      text: defaults[kind].text ?? "Hype",
+      x: defaults[kind].x ?? 0.5,
+      y: defaults[kind].y ?? 0.5,
+      size: defaults[kind].size ?? 1,
+      color: defaults[kind].color ?? "#ffffff",
+      bgColor: defaults[kind].bgColor ?? accent,
+      opacity: 1,
+    };
+    setHypeLayers((cur) => [...cur, layer]);
+    setSelectedLayerId(layer.id);
+  }
+  function updateHypeLayer(id: string, patch: Partial<HypeLayer>) {
+    setHypeLayers((cur) => cur.map((layer) => (layer.id === id ? { ...layer, ...patch } : layer)));
+  }
+  function deleteHypeLayer(id: string) {
+    setHypeLayers((cur) => cur.filter((layer) => layer.id !== id));
+    setSelectedLayerId((cur) => (cur === id ? null : cur));
+  }
   function applyPreset(p: Preset) {
     setBackground(p.background);
     setTitleFont(p.titleFont);
@@ -188,7 +226,7 @@ export default function App() {
     if (status !== "ready" || captures.length === 0 || !studio.current) return;
     const common = {
       colors, title, logo, logoPos, titleShadow, platform, crop,
-      background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset,
+      background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset, hypeLayers,
     };
     if (isCombined) {
       const gridItems = captures.map((c, i) => {
@@ -202,7 +240,7 @@ export default function App() {
       const screenshot = f === "phone" ? c.shots.mobile : c.shots.desktop;
       renderMockup(studio.current, { ...common, screenshot, frame: f });
     }
-  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset]);
+  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset, hypeLayers]);
 
   async function onCapture() {
     if (!/^https?:\/\//i.test(url)) {
@@ -240,6 +278,8 @@ export default function App() {
       setColors(pickColors(r.brand.dominantColors));
       setTitle(r.brand.title || "");
       setLogo(null);
+      setHypeLayers([]);
+      setSelectedLayerId(null);
       setStatus("ready");
       setShowUrlPanel(false);
       setTick(failures.length ? `Captured ${captures.length}/${urls.length}. ${failures.length} failed.` : `Captured ${captures.length}/${urls.length}.`);
@@ -515,6 +555,94 @@ export default function App() {
     );
   }
 
+  function HypeLayersPanel() {
+    const selected = hypeLayers.find((layer) => layer.id === selectedLayerId) ?? hypeLayers[0] ?? null;
+    const swatches = ["#ffffff", "#09090b", layerColors().accent, ...(primary?.brand.dominantColors ?? [])].slice(0, 7);
+
+    return (
+      <PanelSection title="Hype Layers ✦" defaultOpen>
+        <div className="grid grid-cols-2 gap-1">
+          <button onClick={() => addHypeLayer("cta", "Get it now")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">Get it now</button>
+          <button onClick={() => addHypeLayer("headline", primary?.brand.title || title || "Built for launch")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">Site headline</button>
+          <button onClick={() => addHypeLayer("badge", "NEW")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">New badge</button>
+          <button onClick={() => addHypeLayer("badge", "LIMITED")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">Limited offer</button>
+          <button onClick={() => addHypeLayer("headline", "Built for launch")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">Built for launch</button>
+          <button onClick={() => addHypeLayer("price", "$19")} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-300 hover:border-zinc-600">Price tag</button>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs text-zinc-600">Layer type</label>
+          <div className="grid grid-cols-3 gap-1">
+            {(["headline", "cta", "emoji", "arrow", "badge", "price"] as HypeLayerKind[]).map((kind) => (
+              <button key={kind} onClick={() => addHypeLayer(kind)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] capitalize text-zinc-400 hover:border-zinc-600 hover:text-zinc-100">
+                {kind}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {hypeLayers.length > 0 && (
+          <div className="space-y-1">
+            <label className="block text-xs text-zinc-600">Layers</label>
+            {hypeLayers.map((layer) => (
+              <button
+                key={layer.id}
+                onClick={() => setSelectedLayerId(layer.id)}
+                className={`flex w-full items-center justify-between gap-2 rounded border px-2 py-1.5 text-left text-[11px] ${selected?.id === layer.id ? "border-zinc-100 bg-zinc-100 text-zinc-950" : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600"}`}
+              >
+                <span className="truncate">{layer.kind}: {layer.text}</span>
+                <span>{Math.round(layer.opacity * 100)}%</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {selected && (
+          <div className="space-y-3 rounded border border-zinc-900 bg-zinc-950/60 p-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-zinc-300 capitalize">{selected.kind}</span>
+              <button onClick={() => deleteHypeLayer(selected.id)} className="text-xs text-zinc-500 hover:text-red-300">Delete</button>
+            </div>
+            <input value={selected.text} onChange={(e) => updateHypeLayer(selected.id, { text: e.target.value })} className="w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-100 focus:outline-none focus:border-zinc-600" />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-zinc-600">X</label>
+                <input type="range" min="0.05" max="0.95" step="0.01" value={selected.x} onChange={(e) => updateHypeLayer(selected.id, { x: parseFloat(e.target.value) })} className="w-full" />
+              </div>
+              <div>
+                <label className="block text-xs text-zinc-600">Y</label>
+                <input type="range" min="0.05" max="0.95" step="0.01" value={selected.y} onChange={(e) => updateHypeLayer(selected.id, { y: parseFloat(e.target.value) })} className="w-full" />
+              </div>
+              <div>
+                <label className="block text-xs text-zinc-600">Size</label>
+                <input type="range" min="0.55" max="1.8" step="0.05" value={selected.size} onChange={(e) => updateHypeLayer(selected.id, { size: parseFloat(e.target.value) })} className="w-full" />
+              </div>
+              <div>
+                <label className="block text-xs text-zinc-600">Opacity</label>
+                <input type="range" min="0" max="1" step="0.05" value={selected.opacity} onChange={(e) => updateHypeLayer(selected.id, { opacity: parseFloat(e.target.value) })} className="w-full" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-xs text-zinc-600">
+                Text
+                <input type="color" value={toHex(selected.color)} onChange={(e) => updateHypeLayer(selected.id, { color: e.target.value })} className="mt-1 h-8 w-full rounded border border-zinc-800 bg-transparent" />
+              </label>
+              <label className="text-xs text-zinc-600">
+                Fill
+                <input type="color" value={toHex(selected.bgColor)} onChange={(e) => updateHypeLayer(selected.id, { bgColor: e.target.value })} className="mt-1 h-8 w-full rounded border border-zinc-800 bg-transparent" />
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {swatches.map((c, i) => (
+                <button key={`${c}-${i}`} onClick={() => updateHypeLayer(selected.id, { bgColor: c })} className="h-6 w-6 rounded border border-zinc-700 hover:border-zinc-400" style={{ background: c }} title={c} />
+              ))}
+            </div>
+          </div>
+        )}
+      </PanelSection>
+    );
+  }
+
   // ---- Right panel: global styling + share ----
   function StylePanel() {
     return (
@@ -538,6 +666,8 @@ export default function App() {
             ))}
           </div>
         </PanelSection>
+
+        {HypeLayersPanel()}
 
         {!isCombined && (
           <PanelSection title="Frame" defaultOpen>
