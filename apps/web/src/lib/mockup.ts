@@ -3,6 +3,7 @@
 // compositing is client-side; export is a local canvas->PNG download.
 
 import { Canvas, Rect, FabricImage, Gradient, Textbox, Shadow, Circle, filters } from "fabric";
+import { GIFEncoder, quantize, applyPalette } from "gifenc";
 
 // Target platforms. Beyond dimensions, each carries layout tuning so the output
 // is composed for that platform's conventions — not one layout naively scaled.
@@ -34,6 +35,7 @@ export type TitleFont = keyof typeof TITLE_FONTS;
 export interface Crop { x: number; y: number; w: number; h: number; }
 
 export type BgStyle = "gradient" | "solid" | "radial";
+export type AnimationEffect = "float" | "pop" | "spotlight";
 
 export interface MockupOptions {
   screenshot: string; // data URL: mobile for phone, desktop for browser/isolate
@@ -380,4 +382,74 @@ export async function exportFile(canvas: Canvas, filename: string): Promise<File
   const url = canvas.toDataURL({ format: "png", multiplier: 2 });
   const blob = await (await fetch(url)).blob();
   return new File([blob], filename, { type: "image/png" });
+}
+
+function loadBitmap(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function easeOutBack(t: number) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
+/** Export a lightweight animated GIF from the final composed canvas. */
+export async function exportGif(canvas: Canvas, filename: string, effect: AnimationEffect): Promise<void> {
+  const source = await loadBitmap(canvas.toDataURL({ format: "png", multiplier: 1 }));
+  const maxW = 720;
+  const scale = Math.min(1, maxW / source.width);
+  const w = Math.max(1, Math.round(source.width * scale));
+  const h = Math.max(1, Math.round(source.height * scale));
+  const out = document.createElement("canvas");
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("Could not create GIF canvas");
+
+  const gif = GIFEncoder();
+  const frames = 18;
+  for (let i = 0; i < frames; i++) {
+    const t = i / frames;
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    if (effect === "float") {
+      const s = 0.975 + Math.sin(t * Math.PI * 2) * 0.012;
+      ctx.translate(w / 2, h / 2 + Math.sin(t * Math.PI * 2) * h * 0.018);
+      ctx.scale(s, s);
+      ctx.drawImage(source, -w / 2, -h / 2, w, h);
+    } else if (effect === "pop") {
+      const s = 0.92 + easeOutBack(Math.min(1, t * 1.25)) * 0.08;
+      ctx.translate(w / 2, h / 2);
+      ctx.scale(s, s);
+      ctx.drawImage(source, -w / 2, -h / 2, w, h);
+    } else {
+      ctx.drawImage(source, 0, 0, w, h);
+      const x = w * (0.15 + 0.7 * t);
+      const g = ctx.createRadialGradient(x, h * 0.42, 0, x, h * 0.42, Math.max(w, h) * 0.38);
+      g.addColorStop(0, "rgba(255,255,255,0.22)");
+      g.addColorStop(0.45, "rgba(255,255,255,0.05)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.restore();
+
+    const data = ctx.getImageData(0, 0, w, h).data;
+    const palette = quantize(data, 128);
+    const index = applyPalette(data, palette);
+    gif.writeFrame(index, w, h, { palette, delay: 70, repeat: 0 });
+  }
+  gif.finish();
+  const blob = new Blob([gif.bytes()], { type: "image/gif" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
 import { capture, fetchFavicon, type CaptureResult } from "./lib/api";
-import { createStudio, renderMockup, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont } from "./lib/mockup";
+import { createStudio, renderMockup, exportGif, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont, type AnimationEffect } from "./lib/mockup";
 import { PRESETS, type Preset } from "./lib/presets";
 import { SelectionOverlay } from "./components/SelectionOverlay";
 import { CaptureLoader } from "./components/CaptureLoader";
@@ -69,6 +69,8 @@ export default function App() {
   const [titlePos, setTitlePos] = useState<"top" | "bottom">("top");
   const [titleFont, setTitleFont] = useState<TitleFont>("mono");
   const [titleColor, setTitleColor] = useState("#fafafa");
+  const [animationEffect, setAnimationEffect] = useState<AnimationEffect>("float");
+  const [exportingGif, setExportingGif] = useState(false);
   const [showControls, setShowControls] = useState(false);
 
   const primary = captures[0] ?? null;
@@ -174,6 +176,16 @@ export default function App() {
     const reader = new FileReader();
     reader.onload = () => setLogo(reader.result as string);
     reader.readAsDataURL(file);
+  }
+
+  async function onExportGif() {
+    if (!studio.current || exportingGif) return;
+    setExportingGif(true);
+    try {
+      await exportGif(studio.current, `hypeit-${shareHost}-${animationEffect}.gif`, animationEffect);
+    } finally {
+      setExportingGif(false);
+    }
   }
 
   const isReady = status === "ready";
@@ -610,6 +622,31 @@ export default function App() {
             <input type="range" min="0" max="1" step="0.1" value={titleShadow} onChange={(e) => setTitleShadow(parseFloat(e.target.value))} className="w-full" />
             <span className="text-xs text-zinc-600">{(titleShadow * 100).toFixed(0)}%</span>
           </div>
+        </div>
+
+        {/* Animation */}
+        <div>
+          <label className="block text-xs text-zinc-500 mb-2 font-semibold">Animation</label>
+          <div className="grid grid-cols-3 gap-1">
+            {(["float", "pop", "spotlight"] as AnimationEffect[]).map((effect) => (
+              <button
+                key={effect}
+                onClick={() => setAnimationEffect(effect)}
+                className={`text-xs rounded px-2 py-1.5 border capitalize transition ${
+                  animationEffect === effect ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                }`}
+              >
+                {effect}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={onExportGif}
+            disabled={!isReady || exportingGif}
+            className="mt-2 w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {exportingGif ? "Rendering GIF…" : "Export GIF"}
+          </button>
         </div>
 
         {/* Share + export */}
