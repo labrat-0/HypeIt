@@ -72,7 +72,7 @@ One-time setup notes (already applied to the live apps):
 - **Phase 2** — JWT auth + Dodo Payments + Neon Postgres + server-side credit
   gate on `POST /exports` + idempotent signed webhooks.
 - ~~**Phase 3** — multi-platform resizer (Twitter 16:9, PH 2:1, IG 1:1).~~ ✅ done
-- **Phase 4** — browser extension (localhost capture).
-- **Phase 5** — element isolator + auto-brand polish.
+- **Phase 4** — browser extension (localhost capture + true DOM-element click-isolate).
+- ~~**Phase 5** — element isolator (region crop -> macro shot) + logo auto-fill.~~ ✅ done (PWA region-based; DOM-element click is Phase 4)
 
 `spike/` is throwaway capture/driver experiments — not part of the app.
