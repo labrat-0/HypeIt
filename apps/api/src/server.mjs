@@ -14,18 +14,31 @@ import cors from "cors";
 import { randomUUID } from "node:crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
+import { dbEnabled, migrate } from "./db.mjs";
+import { upsertUser, createMagicToken, consumeMagicToken, createSession, destroySession, sessionUser, sendMagicLink } from "./auth.mjs";
 
 const PORT = process.env.PORT || 3000;
 const SCRAPER_URL = process.env.SCRAPER_URL || "http://localhost:8080";
 // Comma-separated allow-list; "*" allows all. Localhost included for local dev.
 const WEB_ORIGIN = process.env.WEB_ORIGIN || "*";
 const ORIGINS = WEB_ORIGIN === "*" ? "*" : WEB_ORIGIN.split(",").map((o) => o.trim());
+// Base URL for magic links — first concrete origin, or PUBLIC_WEB_URL override.
+const WEB_BASE = process.env.PUBLIC_WEB_URL || (ORIGINS !== "*" ? ORIGINS[0] : "http://localhost:5173");
+// Return the magic link in the response (test/dev only — never enable in prod).
+const DEV_AUTH = process.env.DEV_AUTH === "true";
 const JOB_TTL_MS = 10 * 60 * 1000;
 const ALLOW_PRIVATE_CAPTURE = process.env.ALLOW_PRIVATE_CAPTURE === "true";
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const app = express();
 app.use(cors({ origin: ORIGINS }));
 app.use(express.json({ limit: "16kb" }));
+
+// Auth endpoints require Postgres; without DATABASE_URL the surface is disabled.
+function requireDb(_req, res, next) {
+  if (!dbEnabled) return res.status(503).json({ error: "auth not configured" });
+  next();
+}
 
 /** @type {Map<string, {status:string, result?:object, error?:string}>} */
 const jobs = new Map();
@@ -33,7 +46,57 @@ function expire(id) {
   setTimeout(() => jobs.delete(id), JOB_TTL_MS).unref();
 }
 
-app.get("/health", (_req, res) => res.json({ ok: true, jobs: jobs.size }));
+app.get("/health", (_req, res) => res.json({ ok: true, jobs: jobs.size, auth: dbEnabled }));
+
+// ---- Auth (magic link, Bearer-token sessions) ----
+
+// Request a sign-in link. Always responds 202 (don't leak whether the email
+// exists). devLink is included only when DEV_AUTH is on (test mode, no email).
+app.post("/auth/request", requireDb, async (req, res) => {
+  const email = String(req.body?.email || "").trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "valid email required" });
+  try {
+    await upsertUser(email);
+    const token = await createMagicToken(email);
+    const link = `${WEB_BASE}/studio?token=${token}`;
+    await sendMagicLink(email, link);
+    res.status(202).json({ ok: true, ...(DEV_AUTH ? { devLink: link } : {}) });
+  } catch (err) {
+    res.status(500).json({ error: String(err.message || err) });
+  }
+});
+
+// Exchange a magic token for a session token (returned once, stored client-side).
+app.post("/auth/verify", requireDb, async (req, res) => {
+  const token = String(req.body?.token || "");
+  if (!token) return res.status(400).json({ error: "token required" });
+  try {
+    const email = await consumeMagicToken(token);
+    if (!email) return res.status(401).json({ error: "invalid or expired link" });
+    const user = await upsertUser(email);
+    const sessionToken = await createSession(user.id);
+    res.json({ token: sessionToken, email: user.email, plan: "free" });
+  } catch (err) {
+    res.status(500).json({ error: String(err.message || err) });
+  }
+});
+
+app.post("/auth/logout", requireDb, async (req, res) => {
+  const h = req.headers.authorization || "";
+  if (h.startsWith("Bearer ")) await destroySession(h.slice(7).trim()).catch(() => {});
+  res.json({ ok: true });
+});
+
+// Current user + plan. 401 when unauthenticated.
+app.get("/me", requireDb, async (req, res) => {
+  try {
+    const user = await sessionUser(req);
+    if (!user) return res.status(401).json({ error: "not signed in" });
+    res.json({ email: user.email, plan: user.plan });
+  } catch (err) {
+    res.status(500).json({ error: String(err.message || err) });
+  }
+});
 
 app.post("/captures", async (req, res) => {
   const { url } = req.body || {};
@@ -125,4 +188,7 @@ app.post("/exports", (_req, res) => {
   res.json({ ok: true, stub: true });
 });
 
-app.listen(PORT, () => console.log(`api listening on :${PORT} -> scraper ${SCRAPER_URL}`));
+// Run schema migration on boot (no-op without DATABASE_URL), then listen.
+migrate()
+  .catch((err) => console.error("migrate failed:", err.message || err))
+  .finally(() => app.listen(PORT, () => console.log(`api listening on :${PORT} -> scraper ${SCRAPER_URL} (auth ${dbEnabled ? "on" : "off"})`)));
