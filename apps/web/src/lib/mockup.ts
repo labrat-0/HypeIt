@@ -22,6 +22,8 @@ export type FrameKind = "phone" | "browser" | "isolate";
 // Normalized (0..1) crop region for the isolator.
 export interface Crop { x: number; y: number; w: number; h: number; }
 
+export type BgStyle = "gradient" | "solid" | "radial";
+
 export interface MockupOptions {
   screenshot: string; // data URL: mobile for phone, desktop for browser/isolate
   colors: [string, string]; // gradient stops
@@ -32,10 +34,18 @@ export interface MockupOptions {
   logo?: string | null; // data URL
   logoPos?: { x: number; y: number; scale: number; opacity: number };
   titleShadow?: number; // 0-1 intensity multiplier
+  background?: BgStyle; // backdrop style (default "gradient")
+  deviceShadow?: number; // 0-1 device drop-shadow intensity (default 1)
+  zoom?: number; // 0.7-1.15 device size multiplier (default 1)
+  titlePos?: "top" | "bottom"; // title vertical placement (default "top")
 }
 
 const BEZEL = "#0a0a0a";
 const FALLBACK: [string, string] = ["#27272a", "#09090b"];
+
+// Device drop-shadow intensity, set per-render so the draw helpers stay
+// signature-stable. 1 = full strength, 0 = none.
+let SHADOW_SCALE = 1;
 
 export function createStudio(el: HTMLCanvasElement): Canvas {
   return new Canvas(el, {
@@ -56,40 +66,36 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   const { width: W, height: H } = plat;
   canvas.setDimensions({ width: W, height: H }); // resize per platform
 
-  // Background gradient.
+  SHADOW_SCALE = opts.deviceShadow ?? 1;
+  const zoom = Math.max(0.7, Math.min(1.15, opts.zoom ?? 1));
+
+  // Background: gradient (default), flat solid, or radial depth.
   const [c0, c1] = opts.colors[0] && opts.colors[1] ? opts.colors : FALLBACK;
   const bg = new Rect({ left: 0, top: 0, width: W, height: H, selectable: false, evented: false });
-  bg.set(
-    "fill",
-    new Gradient({
-      type: "linear",
-      coords: { x1: 0, y1: 0, x2: W, y2: H },
-      colorStops: [
-        { offset: 0, color: c0 },
-        { offset: 1, color: c1 },
-      ],
-    })
-  );
+  bg.set("fill", makeBackground(opts.background ?? "gradient", c0, c1, W, H));
   canvas.add(bg);
 
   // Device frame: derive size from the screenshot aspect so it never stretches.
+  // `zoom` scales the height fraction the device occupies.
+  const dh = plat.deviceH * zoom;
   const img = await loadImage(opts.screenshot);
   const imgW = img.width ?? 780;
   const imgH = img.height ?? 1688;
   if (opts.frame === "isolate" && opts.crop)
-    await drawIsolate(canvas, opts.screenshot, img, imgW, imgH, W, H, opts.crop, plat.deviceH);
-  else if (opts.frame === "browser") drawBrowser(canvas, img, imgW, imgH, W, H, plat.deviceH);
-  else drawPhone(canvas, img, imgW / imgH, imgW, W, H, plat.deviceH);
+    await drawIsolate(canvas, opts.screenshot, img, imgW, imgH, W, H, opts.crop, dh);
+  else if (opts.frame === "browser") drawBrowser(canvas, img, imgW, imgH, W, H, dh);
+  else drawPhone(canvas, img, imgW / imgH, imgW, W, H, dh);
 
-  // Title — left-cornered for landscape, centered for square. Width-capped
-  // Textbox so long titles wrap instead of overflowing.
+  // Title — width-capped Textbox so long titles wrap. Horizontal align follows
+  // the platform; vertical placement follows opts.titlePos (top default).
   if (opts.title) {
     const centered = plat.titleAlign === "center";
     const shadowIntensity = opts.titleShadow ?? 1;
+    const top = opts.titlePos === "bottom" ? H - plat.titleSize - 56 : 48;
     canvas.add(
       new Textbox(opts.title.slice(0, 90), {
         left: centered ? W / 2 : 56,
-        top: 48,
+        top,
         originX: centered ? "center" : "left",
         textAlign: centered ? "center" : "left",
         width: Math.round(W * (centered ? 0.86 : 0.6)),
@@ -125,7 +131,34 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
 }
 
 const dropShadow = () =>
-  new Shadow({ color: "rgba(0,0,0,0.55)", blur: 60, offsetX: 0, offsetY: 30 });
+  new Shadow({
+    color: `rgba(0,0,0,${0.55 * SHADOW_SCALE})`,
+    blur: Math.round(60 * SHADOW_SCALE),
+    offsetX: 0,
+    offsetY: Math.round(30 * SHADOW_SCALE),
+  });
+
+// Backdrop fill: diagonal gradient, flat solid (c0), or radial (c0 center -> c1).
+function makeBackground(style: BgStyle, c0: string, c1: string, W: number, H: number) {
+  if (style === "solid") return c0;
+  if (style === "radial")
+    return new Gradient({
+      type: "radial",
+      coords: { x1: W / 2, y1: H / 2, r1: 0, x2: W / 2, y2: H / 2, r2: Math.max(W, H) * 0.75 },
+      colorStops: [
+        { offset: 0, color: c0 },
+        { offset: 1, color: c1 },
+      ],
+    });
+  return new Gradient({
+    type: "linear",
+    coords: { x1: 0, y1: 0, x2: W, y2: H },
+    colorStops: [
+      { offset: 0, color: c0 },
+      { offset: 1, color: c1 },
+    ],
+  });
+}
 
 // Portrait phone: rounded bezel + screenshot clipped to the rounded screen.
 function drawPhone(canvas: Canvas, img: FabricImage, shotAspect: number, imgW: number, W: number, H: number, heightFrac: number) {
@@ -242,4 +275,11 @@ export function exportPng(canvas: Canvas, filename: string): void {
   a.href = url;
   a.download = filename;
   a.click();
+}
+
+/** The current canvas as a retina PNG File — for the Web Share API. */
+export async function exportFile(canvas: Canvas, filename: string): Promise<File> {
+  const url = canvas.toDataURL({ format: "png", multiplier: 2 });
+  const blob = await (await fetch(url)).blob();
+  return new File([blob], filename, { type: "image/png" });
 }
