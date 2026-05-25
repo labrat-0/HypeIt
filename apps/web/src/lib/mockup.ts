@@ -11,7 +11,7 @@ import { GIFEncoder, quantize, applyPalette } from "gifenc";
 //   titleSize  title font size
 //   titleAlign "left" (landscape, title in a corner) | "center" (square)
 export const PLATFORMS = {
-  twitter: { width: 1600, height: 900, label: "Twitter · 16:9", deviceH: 0.82, titleSize: 36, titleAlign: "left" },
+  twitter: { width: 1600, height: 900, label: "X · 16:9", deviceH: 0.82, titleSize: 36, titleAlign: "left" },
   producthunt: { width: 1600, height: 800, label: "Product Hunt · 2:1", deviceH: 0.78, titleSize: 40, titleAlign: "left" },
   instagram: { width: 1200, height: 1200, label: "Instagram · 1:1", deviceH: 0.66, titleSize: 46, titleAlign: "center" },
 } as const;
@@ -46,6 +46,7 @@ export interface MockupOptions {
   title?: string;
   logo?: string | null; // data URL
   logoPos?: { x: number; y: number; scale: number; opacity: number };
+  titleOffset?: { x: number; y: number };
   titleShadow?: number; // 0-1 intensity multiplier
   background?: BgStyle; // backdrop style (default "gradient")
   deviceShadow?: number; // 0-1 device drop-shadow intensity (default 1)
@@ -54,6 +55,7 @@ export interface MockupOptions {
   titleFont?: TitleFont; // title font family (default "mono")
   titleColor?: string; // title fill color (default "#fafafa")
   screenshots?: string[]; // 2-4 shots → grid layout (overrides single `screenshot`)
+  gridItems?: { screenshot: string; frame: FrameKind }[]; // 2-4 framed shots for combined layouts
 }
 
 const BEZEL = "#0a0a0a";
@@ -92,8 +94,11 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   canvas.add(bg);
 
   // Multi-source grid (2-4 shots) takes precedence over the single device frame.
+  const gridItems = opts.gridItems?.filter((item) => item.screenshot) ?? [];
   const multi = opts.screenshots?.filter(Boolean) ?? [];
-  if (multi.length > 1) {
+  if (gridItems.length > 1) {
+    await drawFramedGrid(canvas, gridItems.slice(0, 4), W, H, zoom, opts.titlePos === "bottom");
+  } else if (multi.length > 1) {
     await drawGrid(canvas, multi.slice(0, 4), W, H, zoom, opts.titlePos === "bottom");
   } else {
     // Device frame: derive size from the screenshot aspect so it never stretches.
@@ -115,10 +120,11 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   if (opts.title) {
     const centered = plat.titleAlign === "center";
     const shadowIntensity = opts.titleShadow ?? 1;
-    const top = opts.titlePos === "bottom" ? H - plat.titleSize - 56 : 48;
+    const top = (opts.titlePos === "bottom" ? H - plat.titleSize - 56 : 48) + (opts.titleOffset?.y ?? 0);
+    const left = (centered ? W / 2 : 56) + (opts.titleOffset?.x ?? 0);
     canvas.add(
       new Textbox(opts.title.slice(0, 90), {
-        left: centered ? W / 2 : 56,
+        left,
         top,
         originX: centered ? "center" : "left",
         textAlign: centered ? "center" : "left",
@@ -331,6 +337,109 @@ async function drawGrid(canvas: Canvas, shots: string[], W: number, H: number, z
     });
     canvas.add(img);
   }
+}
+
+async function drawFramedGrid(
+  canvas: Canvas,
+  items: { screenshot: string; frame: FrameKind }[],
+  W: number,
+  H: number,
+  zoom: number,
+  titleBottom: boolean
+) {
+  const n = items.length;
+  const cols = 2;
+  const rows = Math.ceil(n / cols);
+  const gap = Math.round(W * 0.035);
+  const margin = Math.round(W * 0.06 * (2 - zoom));
+  const topPad = titleBottom ? margin : Math.round(margin * 1.6);
+  const botPad = titleBottom ? Math.round(margin * 1.6) : margin;
+  const gridW = W - margin * 2;
+  const gridH = H - topPad - botPad;
+  const cellW = Math.floor((gridW - gap * (cols - 1)) / cols);
+  const cellH = Math.floor((gridH - gap * (rows - 1)) / rows);
+
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const itemsInRow = Math.min(cols, n - r * cols);
+    const rowW = itemsInRow * cellW + (itemsInRow - 1) * gap;
+    const rowLeft = margin + Math.round((gridW - rowW) / 2);
+    const left = rowLeft + c * (cellW + gap);
+    const top = topPad + r * (cellH + gap);
+    const img = await loadImage(items[i].screenshot);
+    drawMiniFrame(canvas, img, items[i].frame, left, top, cellW, cellH);
+  }
+}
+
+function drawMiniFrame(canvas: Canvas, img: FabricImage, frame: FrameKind, left: number, top: number, cellW: number, cellH: number) {
+  const iw = img.width ?? cellW;
+  const ih = img.height ?? cellH;
+  const kind = frame === "isolate" ? "browser" : frame;
+  const inset = Math.round(Math.min(cellW, cellH) * 0.05);
+  const boxLeft = left + inset;
+  const boxTop = top + inset;
+  const boxW = cellW - inset * 2;
+  const boxH = cellH - inset * 2;
+
+  if (kind === "phone") {
+    const pad = 8;
+    const radius = 24;
+    const screenH = boxH - pad * 2;
+    const screenW = Math.min(boxW - pad * 2, Math.round(screenH * (iw / ih)));
+    const frameW = screenW + pad * 2;
+    const frameH = screenH + pad * 2;
+    const frameLeft = boxLeft + Math.round((boxW - frameW) / 2);
+    const frameTop = boxTop;
+    canvas.add(new Rect({
+      left: frameLeft, top: frameTop, width: frameW, height: frameH,
+      rx: radius, ry: radius, fill: BEZEL, selectable: false, evented: false, shadow: dropShadow(),
+    }));
+    const scale = screenW / iw;
+    const screenLeft = frameLeft + pad;
+    const screenTop = frameTop + pad;
+    img.set({
+      left: screenLeft, top: screenTop, scaleX: scale, scaleY: scale,
+      selectable: false, evented: false,
+      clipPath: new Rect({ left: screenLeft, top: screenTop, width: screenW, height: screenH, rx: radius - pad, ry: radius - pad, absolutePositioned: true }),
+    });
+    canvas.add(img);
+    return;
+  }
+
+  const bar = kind === "browser" ? 24 : 0;
+  const radius = kind === "tablet" ? 22 : 14;
+  const pad = kind === "tablet" ? 10 : 0;
+  const outerW = boxW;
+  const outerH = boxH;
+  canvas.add(new Rect({
+    left: boxLeft, top: boxTop, width: outerW, height: outerH,
+    rx: radius, ry: radius, fill: kind === "tablet" ? BEZEL : "#18181b",
+    selectable: false, evented: false, shadow: dropShadow(),
+  }));
+  if (kind === "browser") {
+    ["#ff5f57", "#febc2e", "#28c840"].forEach((color, i) =>
+      canvas.add(new Circle({
+        left: boxLeft + 14 + i * 16, top: boxTop + bar / 2 - 4, radius: 4,
+        fill: color, selectable: false, evented: false,
+      }))
+    );
+  }
+  const screenLeft = boxLeft + pad;
+  const screenTop = boxTop + bar + pad;
+  const screenW = outerW - pad * 2;
+  const screenH = outerH - bar - pad * 2;
+  const cover = Math.max(screenW / iw, screenH / ih);
+  img.set({
+    left: screenLeft + (screenW - iw * cover) / 2,
+    top: screenTop,
+    scaleX: cover,
+    scaleY: cover,
+    selectable: false,
+    evented: false,
+    clipPath: new Rect({ left: screenLeft, top: screenTop, width: screenW, height: screenH, rx: Math.max(8, radius - pad), ry: Math.max(8, radius - pad), absolutePositioned: true }),
+  });
+  canvas.add(img);
 }
 
 // Isolator: blurred+darkened full screenshot behind a crisp, framed crop of the

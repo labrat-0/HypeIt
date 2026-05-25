@@ -9,6 +9,30 @@ import { ShareBar } from "./components/ShareBar";
 
 type Status = "idle" | "capturing" | "ready" | "error";
 type LogoPosition = { x: number; y: number; scale: number; opacity: number };
+type Offset = { x: number; y: number };
+
+function svgDataUrl(svg: string) {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+const SOCIAL_LOGOS = [
+  {
+    name: "X",
+    dataUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="24" fill="#000"/><path fill="#fff" d="M72.9 53.3 106.1 15H98L69.3 48.1 46.3 15H19.8l34.8 50.2L19.8 105h8.2l30.2-34.8L82.4 105h26.5L72.9 53.3Zm-10.7 12.3-3.5-5-28-39.7h11.7l22.6 32 3.5 5 29.4 41.7H86.2l-24-34Z"/></svg>`),
+  },
+  {
+    name: "Product Hunt",
+    dataUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><circle cx="60" cy="60" r="60" fill="#da552f"/><path fill="#fff" d="M45 90V30h23c12.2 0 21 8.5 21 20.5S80.2 71 68 71H57v19H45Zm12-30h10.4c5.8 0 9.6-3.7 9.6-9.5S73.2 41 67.4 41H57v19Z"/></svg>`),
+  },
+  {
+    name: "Instagram",
+    dataUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><linearGradient id="g" x1="18" x2="102" y1="102" y2="18" gradientUnits="userSpaceOnUse"><stop stop-color="#feda75"/><stop offset=".28" stop-color="#fa7e1e"/><stop offset=".55" stop-color="#d62976"/><stop offset=".78" stop-color="#962fbf"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect width="120" height="120" rx="28" fill="url(#g)"/><path fill="#fff" d="M60 35c-13.8 0-25 11.2-25 25s11.2 25 25 25 25-11.2 25-25-11.2-25-25-25Zm0 39c-7.7 0-14-6.3-14-14s6.3-14 14-14 14 6.3 14 14-6.3 14-14 14Zm27-40a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z"/><path fill="#fff" fill-rule="evenodd" d="M34 16h52c9.9 0 18 8.1 18 18v52c0 9.9-8.1 18-18 18H34c-9.9 0-18-8.1-18-18V34c0-9.9 8.1-18 18-18Zm0 10c-4.4 0-8 3.6-8 8v52c0 4.4 3.6 8 8 8h52c4.4 0 8-3.6 8-8V34c0-4.4-3.6-8-8-8H34Z" clip-rule="evenodd"/></svg>`),
+  },
+  {
+    name: "LinkedIn",
+    dataUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" rx="18" fill="#0a66c2"/><path fill="#fff" d="M31 48h17v47H31V48Zm8.5-23c5.4 0 9.5 3.8 9.5 8.8 0 4.9-4.1 8.8-9.6 8.8S30 38.7 30 33.8C30 28.8 34.1 25 39.5 25ZM56 48h16v6.4h.2C74.4 50.3 80 47 87.6 47 104 47 107 57.8 107 71.8V95H90V74.4c0-4.9-.1-11.2-6.8-11.2-6.9 0-7.9 5.3-7.9 10.9V95H56V48Z"/></svg>`),
+  },
+];
 
 function rgbParts(c: string): [number, number, number] {
   if (c.startsWith("#")) {
@@ -60,6 +84,7 @@ export default function App() {
   const [title, setTitle] = useState("");
   const [logo, setLogo] = useState<string | null>(null);
   const [logoPos, setLogoPos] = useState<LogoPosition>({ x: 0, y: 0, scale: 1, opacity: 1 });
+  const [titleOffset, setTitleOffset] = useState<Offset>({ x: 0, y: 0 });
   const [titleShadow, setTitleShadow] = useState(1);
   const [platform, setPlatform] = useState<PlatformKey>("twitter");
   const [crop, setCrop] = useState<Crop>({ x: 0.3, y: 0.25, w: 0.4, h: 0.3 });
@@ -104,18 +129,21 @@ export default function App() {
     if (status !== "ready" || captures.length === 0 || !studio.current) return;
     const common = {
       colors, title, logo, logoPos, titleShadow, platform, crop,
-      background, deviceShadow, zoom, titlePos, titleFont, titleColor,
+      background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset,
     };
     if (isCombined) {
-      const screenshots = captures.map((c) => c.shots.desktop);
-      renderMockup(studio.current, { ...common, screenshot: screenshots[0], screenshots, frame: "browser" });
+      const gridItems = captures.map((c, i) => {
+        const frame = frames[i] ?? "browser";
+        return { frame, screenshot: frame === "phone" ? c.shots.mobile : c.shots.desktop };
+      });
+      renderMockup(studio.current, { ...common, screenshot: gridItems[0].screenshot, gridItems, frame: "browser" });
     } else {
       const c = captures[activeSlide] ?? captures[0];
       const f = frames[activeSlide] ?? "phone";
       const screenshot = f === "phone" ? c.shots.mobile : c.shots.desktop;
       renderMockup(studio.current, { ...common, screenshot, frame: f });
     }
-  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor]);
+  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset]);
 
   async function onCapture() {
     if (!/^https?:\/\//i.test(url)) {
@@ -195,13 +223,13 @@ export default function App() {
     <div className="min-h-screen flex flex-col">
       {/* Header */}
       <header className="border-b border-zinc-800 px-4 py-4 sticky top-0 bg-zinc-950/95 backdrop-blur z-40">
-        <div className="max-w-[90rem] mx-auto flex items-center justify-between">
-          <h1 className="text-3xl font-semibold tracking-tight">
+        <div className="max-w-[90rem] mx-auto relative flex items-center justify-center lg:justify-between">
+          <h1 className="text-3xl font-semibold tracking-tight text-center">
             Hype<span className="text-zinc-500">It</span>
           </h1>
           <button
             onClick={() => setShowControls(!showControls)}
-            className="lg:hidden text-zinc-400 hover:text-zinc-200 p-1"
+            className="hidden text-zinc-400 hover:text-zinc-200 p-1"
             title="Toggle controls"
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -302,6 +330,11 @@ export default function App() {
               )}
             </div>
           </div>
+
+          <div className={`lg:hidden rounded-lg border border-zinc-800 bg-zinc-950/80 p-4 space-y-5 ${isReady ? "" : "opacity-40 pointer-events-none"}`}>
+            {SourcesPanel()}
+            <div className="border-t border-zinc-800 pt-4 space-y-4">{StylePanel()}</div>
+          </div>
         </div>
 
         {/* Right — Style (desktop) */}
@@ -309,7 +342,7 @@ export default function App() {
           {StylePanel()}
         </aside>
 
-        {/* Mobile drawer — Sources then Style */}
+        {/* Legacy mobile drawer; hidden by default because mobile controls now sit below the preview. */}
         {showControls && (
           <div className="fixed inset-0 bg-black/50 z-50 lg:hidden" onClick={() => setShowControls(false)}>
             <div className="absolute bottom-0 left-0 right-0 bg-zinc-950 border-t border-zinc-800 rounded-t-lg max-h-[80vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
@@ -402,10 +435,35 @@ export default function App() {
         <div>
           <label className="block text-xs text-zinc-500 mb-2 font-semibold">Logo</label>
           <input type="file" accept="image/*" onChange={onLogoFile} className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border file:border-zinc-800 file:text-xs file:bg-zinc-900 file:text-zinc-100 hover:file:border-zinc-600" />
+          <div className="grid grid-cols-2 gap-1 mt-2">
+            {SOCIAL_LOGOS.map((item) => (
+              <button
+                key={item.name}
+                onClick={() => setLogo(item.dataUrl)}
+                className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-left text-[11px] text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100"
+                title={`Insert ${item.name} logo`}
+              >
+                <img src={item.dataUrl} alt="" className="h-4 w-4 rounded-sm" />
+                <span className="truncate">{item.name}</span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {logo && (
           <div className="space-y-3">
+            <div>
+              <label className="text-xs text-zinc-600 block mb-1">Logo X</label>
+              <input type="range" min="-900" max="220" step="10" value={logoPos.x}
+                onChange={(e) => setLogoPos({ ...logoPos, x: parseFloat(e.target.value) })} className="w-full" />
+              <span className="text-xs text-zinc-600">{logoPos.x.toFixed(0)}px</span>
+            </div>
+            <div>
+              <label className="text-xs text-zinc-600 block mb-1">Logo Y</label>
+              <input type="range" min="-120" max="850" step="10" value={logoPos.y}
+                onChange={(e) => setLogoPos({ ...logoPos, y: parseFloat(e.target.value) })} className="w-full" />
+              <span className="text-xs text-zinc-600">{logoPos.y.toFixed(0)}px</span>
+            </div>
             <div>
               <label className="text-xs text-zinc-600 block mb-1">Logo scale</label>
               <input type="range" min="0.5" max="2" step="0.1" value={logoPos.scale}
@@ -491,6 +549,18 @@ export default function App() {
             placeholder="Enter mockup title"
             className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
           />
+          <div className="grid grid-cols-2 gap-3 mt-3">
+            <div>
+              <label className="text-xs text-zinc-600 block mb-1">Title X</label>
+              <input type="range" min="-700" max="700" step="10" value={titleOffset.x} onChange={(e) => setTitleOffset({ ...titleOffset, x: parseFloat(e.target.value) })} className="w-full" />
+              <span className="text-xs text-zinc-600">{titleOffset.x.toFixed(0)}px</span>
+            </div>
+            <div>
+              <label className="text-xs text-zinc-600 block mb-1">Title Y</label>
+              <input type="range" min="-220" max="720" step="10" value={titleOffset.y} onChange={(e) => setTitleOffset({ ...titleOffset, y: parseFloat(e.target.value) })} className="w-full" />
+              <span className="text-xs text-zinc-600">{titleOffset.y.toFixed(0)}px</span>
+            </div>
+          </div>
         </div>
 
         {/* Font */}
