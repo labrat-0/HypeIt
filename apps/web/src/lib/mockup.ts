@@ -2,7 +2,7 @@
 // screenshot on a gradient background, sized to a target platform aspect. All
 // compositing is client-side; export is a local canvas->PNG download.
 
-import { Canvas, Rect, FabricImage, Gradient, Textbox, Shadow, Circle } from "fabric";
+import { Canvas, Rect, FabricImage, Gradient, Textbox, Shadow, Circle, filters } from "fabric";
 
 // Target platforms. The compositor re-centers the device frame mathematically
 // from these dimensions, so adding a size needs no layout code.
@@ -14,13 +14,17 @@ export const PLATFORMS = {
 
 export type PlatformKey = keyof typeof PLATFORMS;
 
-export type FrameKind = "phone" | "browser";
+export type FrameKind = "phone" | "browser" | "isolate";
+
+// Normalized (0..1) crop region for the isolator.
+export interface Crop { x: number; y: number; w: number; h: number; }
 
 export interface MockupOptions {
-  screenshot: string; // data URL: mobile capture for phone, desktop for browser
+  screenshot: string; // data URL: mobile for phone, desktop for browser/isolate
   colors: [string, string]; // gradient stops
   platform: PlatformKey;
   frame: FrameKind;
+  crop?: Crop; // required when frame === "isolate"
   title?: string;
   logo?: string | null; // data URL
 }
@@ -66,7 +70,9 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   const img = await loadImage(opts.screenshot);
   const imgW = img.width ?? 780;
   const imgH = img.height ?? 1688;
-  if (opts.frame === "browser") drawBrowser(canvas, img, imgW, imgH, W, H);
+  if (opts.frame === "isolate" && opts.crop)
+    await drawIsolate(canvas, opts.screenshot, img, imgW, imgH, W, H, opts.crop);
+  else if (opts.frame === "browser") drawBrowser(canvas, img, imgW, imgH, W, H);
   else drawPhone(canvas, img, imgW / imgH, imgW, W, H);
 
   // Title, top-left. Width-capped Textbox so long titles wrap instead of
@@ -174,6 +180,41 @@ function drawBrowser(canvas: Canvas, img: FabricImage, imgW: number, imgH: numbe
     }),
   });
   canvas.add(img);
+}
+
+// Isolator: blurred+darkened full screenshot behind a crisp, framed crop of the
+// chosen region — the "macro feature shot". crop is normalized (0..1).
+async function drawIsolate(
+  canvas: Canvas, dataUrl: string, card: FabricImage,
+  imgW: number, imgH: number, W: number, H: number, crop: Crop
+) {
+  // Background: cover-fit the full shot, blur + dark scrim for focus.
+  const bg = await loadImage(dataUrl);
+  const cover = Math.max(W / imgW, H / imgH);
+  bg.set({
+    left: (W - imgW * cover) / 2, top: (H - imgH * cover) / 2,
+    scaleX: cover, scaleY: cover, selectable: false, evented: false,
+  });
+  bg.filters = [new filters.Blur({ blur: 0.18 })];
+  bg.applyFilters();
+  canvas.add(bg);
+  canvas.add(new Rect({ left: 0, top: 0, width: W, height: H, fill: "rgba(0,0,0,0.5)", selectable: false, evented: false }));
+
+  // Foreground: crop the region via Fabric's cropX/cropY + sized width/height.
+  const cw = Math.max(8, Math.round(crop.w * imgW));
+  const ch = Math.max(8, Math.round(crop.h * imgH));
+  const scale = Math.min((W * 0.72) / cw, (H * 0.74) / ch);
+  const dispW = cw * scale;
+  const dispH = ch * scale;
+  const left = (W - dispW) / 2;
+  const top = (H - dispH) / 2;
+  card.set({
+    cropX: Math.round(crop.x * imgW), cropY: Math.round(crop.y * imgH),
+    width: cw, height: ch, left, top, scaleX: scale, scaleY: scale,
+    selectable: false, evented: false, shadow: dropShadow(),
+    clipPath: new Rect({ left, top, width: dispW, height: dispH, rx: 18, ry: 18, absolutePositioned: true }),
+  });
+  canvas.add(card);
 }
 
 /** Export the current canvas as a retina PNG and trigger a local download. */

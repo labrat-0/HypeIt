@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
 import { capture, recordExport, fetchFavicon, type CaptureResult } from "./lib/api";
-import { createStudio, renderMockup, exportPng, PLATFORMS, type PlatformKey, type FrameKind } from "./lib/mockup";
+import { createStudio, renderMockup, exportPng, PLATFORMS, type PlatformKey, type FrameKind, type Crop } from "./lib/mockup";
+import { SelectionOverlay } from "./components/SelectionOverlay";
 
 type Status = "idle" | "capturing" | "ready" | "error";
 
@@ -43,6 +44,7 @@ export default function App() {
   const [logo, setLogo] = useState<string | null>(null);
   const [platform, setPlatform] = useState<PlatformKey>("twitter");
   const [frame, setFrame] = useState<FrameKind>("phone");
+  const [crop, setCrop] = useState<Crop>({ x: 0.3, y: 0.25, w: 0.4, h: 0.3 });
 
   // Init Fabric studio once.
   useEffect(() => {
@@ -56,9 +58,10 @@ export default function App() {
   // Re-render mockup whenever inputs change.
   useEffect(() => {
     if (status !== "ready" || !result || !studio.current) return;
-    const screenshot = frame === "browser" ? result.shots.desktop : result.shots.mobile;
-    renderMockup(studio.current, { screenshot, colors, title, logo, platform, frame });
-  }, [status, result, colors, title, logo, platform, frame]);
+    // Phone uses the portrait mobile shot; browser + isolate use the desktop shot.
+    const screenshot = frame === "phone" ? result.shots.mobile : result.shots.desktop;
+    renderMockup(studio.current, { screenshot, colors, title, logo, platform, frame, crop });
+  }, [status, result, colors, title, logo, platform, frame, crop]);
 
   async function onCapture() {
     if (!/^https?:\/\//i.test(url)) {
@@ -134,13 +137,20 @@ export default function App() {
 
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_220px] gap-6">
         {/* Canvas — scaled down by CSS, exports at full 1600×900 ×2. */}
-        <div className="bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
-          <canvas ref={canvasEl} />
-          {status === "idle" && (
-            <p className="text-zinc-600 text-sm text-center py-20">
-              Paste a public URL to generate a mockup.
-            </p>
+        {/* Overlay is a sibling ABOVE the Fabric-managed canvas div — never
+            inserted as a sibling of the canvas node itself (Fabric moves it). */}
+        <div className="space-y-3">
+          {status === "ready" && frame === "isolate" && result && (
+            <SelectionOverlay src={result.shots.desktop} crop={crop} onChange={setCrop} />
           )}
+          <div className="bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
+            <canvas ref={canvasEl} />
+            {status === "idle" && (
+              <p className="text-zinc-600 text-sm text-center py-20">
+                Paste a public URL to generate a mockup.
+              </p>
+            )}
+          </div>
         </div>
 
         {/* Controls */}
@@ -166,8 +176,8 @@ export default function App() {
 
           <div>
             <label className="block text-xs text-zinc-500 mb-1">Frame</label>
-            <div className="grid grid-cols-2 gap-1">
-              {(["phone", "browser"] as FrameKind[]).map((f) => (
+            <div className="grid grid-cols-3 gap-1">
+              {(["phone", "browser", "isolate"] as FrameKind[]).map((f) => (
                 <button
                   key={f}
                   onClick={() => setFrame(f)}
