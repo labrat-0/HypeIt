@@ -9,6 +9,10 @@ const VIEWPORTS = {
   desktop: { width: 1280, height: 800, deviceScaleFactor: 2, isMobile: false },
 };
 
+// Tracker/ad/analytics hosts that stall DOMContentLoaded but never show in the
+// shot. Aborting these is the biggest capture-speed lever on marketing pages.
+const BLOCK_HOSTS = /(google-analytics|googletagmanager|doubleclick|google-ads|googlesyndication|googleadservices|facebook\.net|connect\.facebook|hotjar|segment\.(io|com)|mixpanel|amplitude|fullstory|intercom|drift|clarity\.ms|sentry\.io|datadoghq|cdn\.heapanalytics|stats\.g|analytics\.|pixel\.|tiktok|snapchat|bat\.bing|ads-twitter|cookielaw|onetrust|usercentrics)/i;
+
 let browserPromise = null;
 
 // Single shared browser. Relaunch if it died (Fly machine resume, crash, etc.).
@@ -120,12 +124,14 @@ async function autoScroll(page) {
   await page
     .evaluate(async () => {
       const step = Math.max(window.innerHeight, 600);
+      const start = Date.now();
       for (let y = 0; y < document.body.scrollHeight; y += step) {
         window.scrollTo(0, y);
-        await new Promise((r) => setTimeout(r, 120));
+        await new Promise((r) => setTimeout(r, 90));
+        if (Date.now() - start > 2500) break; // hard cap — stay in capture budget
       }
       window.scrollTo(0, 0);
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => setTimeout(r, 150));
     })
     .catch(() => {});
 }
@@ -134,32 +140,42 @@ async function autoScroll(page) {
  * Capture a public URL.
  * @returns {Promise<{url,host,ms,brand,shots:{mobile:Buffer,desktop:Buffer}}>}
  */
-export async function capture(url) {
+async function captureOnce(url) {
   let host;
   try { host = new URL(url).hostname.replace(/^www\./, ""); }
   catch { throw new Error("invalid url"); }
 
   const browser = await getBrowser();
   const page = await browser.newPage();
-  page.setDefaultNavigationTimeout(45_000);
-  // Realistic UA cuts bot-challenge friction when capturing from a datacenter IP.
+  // Single nav attempt with a 30s ceiling. Realistic UA cuts bot-challenge
+  // friction when capturing from a datacenter IP.
+  page.setDefaultNavigationTimeout(30_000);
   await page.setUserAgent(
     "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 " +
     "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
   );
+
+  // Block analytics/ads/media: they delay DOMContentLoaded on script-heavy
+  // marketing pages (often 30s+ from a datacenter IP) without affecting the
+  // visual capture. Keep images/css/fonts/first-party scripts.
+  await page.setRequestInterception(true);
+  page.on("request", (req) => {
+    const type = req.resourceType();
+    if (type === "media" || type === "websocket") return req.abort().catch(() => {});
+    if (BLOCK_HOSTS.test(req.url())) return req.abort().catch(() => {});
+    req.continue().catch(() => {});
+  });
+
   try {
     await page.setViewport(VIEWPORTS.mobile);
     const t0 = Date.now();
     // "domcontentloaded" not "load"/"networkidle2": heavy/bot-challenged sites
     // often never fire "load" or go network-idle within the timeout. DCL fires on
-    // HTML parse; the fixed settle covers paints/fonts/hero animations. On timeout,
-    // retry once with "load", then proceed with whatever rendered.
-    try {
-      await page.goto(url, { waitUntil: "domcontentloaded" });
-    } catch {
-      await page.goto(url, { waitUntil: "load" }).catch(() => {});
-    }
-    await new Promise((r) => setTimeout(r, 2500));
+    // HTML parse; the fixed settle covers paints/fonts/hero animations. On timeout
+    // we DON'T re-navigate (that doubles the budget and blows the API's 90s cap) —
+    // we proceed and screenshot whatever rendered.
+    await page.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 1500));
 
     // Best-effort consent/cookie-wall dismissal — these overlays otherwise cover
     // the whole shot. Heuristic by design; failures are swallowed.
@@ -170,7 +186,7 @@ export async function capture(url) {
 
     // Wait for web fonts so text isn't captured mid-FOUT (bounded — never hang).
     await page.evaluate(() =>
-      Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 3000))])
+      Promise.race([document.fonts?.ready ?? Promise.resolve(), new Promise((r) => setTimeout(r, 1500))])
     ).catch(() => {});
 
     const brand = await page.evaluate(scrapeBrand);
@@ -182,6 +198,26 @@ export async function capture(url) {
     }
     return { url, host, ms: Date.now() - t0, brand, shots };
   } finally {
-    await page.close();
+    await page.close().catch(() => {});
+  }
+}
+
+// Public entry: bound each capture so a slow/hung page can't approach the API's
+// 90s cap and back up the concurrency=1 queue. On timeout the shared browser may
+// be wedged, so tear it down — the next capture relaunches a clean instance.
+export async function capture(url) {
+  let timer;
+  try {
+    return await Promise.race([
+      captureOnce(url),
+      new Promise((_, rej) => {
+        timer = setTimeout(() => rej(new Error("capture timed out")), 55_000);
+      }),
+    ]);
+  } catch (err) {
+    if (String(err.message || err).includes("timed out")) await closeBrowser().catch(() => {});
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
 }
