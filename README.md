@@ -6,10 +6,14 @@ Paste a public URL → get a platform-ready device mockup for social. Capture +
 brand-scrape run server-side; all image compositing and export happen
 client-side (zero image persistence on our servers).
 
-## Phase 1 (live)
+**PWA-only.** No browser extension — the product is the installable web app
+(tested + working on mobile). Public-URL capture is the whole game.
 
-PWA-only, public-URL capture → Twitter 16:9 mockup → local PNG download.
-No auth, no billing, no DB yet (those are Phase 2).
+## Live
+
+Public-URL capture → device/browser/isolate mockup, composed per platform
+(Twitter 16:9, Product Hunt 2:1, Instagram 1:1) → local PNG download.
+Logo auto-fills from the site's favicon. No auth/billing/DB (deferred).
 
 ## Architecture (Fly.io)
 
@@ -59,20 +63,22 @@ One-time setup notes (already applied to the live apps):
   store is in-memory, so multiple machines would split-brain.
 - CORS: `fly secrets set WEB_ORIGIN=https://hypeit-web.fly.dev -a hypeit-api`.
 
-## Known limits (Phase 1)
+## Known limits
 
 - Sites with aggressive bot-walls (Cloudflare/Akamai on big SaaS) block headless
   capture from datacenter IPs. The target audience captures their own deployed
   sites, which generally work. Residential-proxy fallback is a later concern.
-- Mockup frames: straight-on phone or browser-window. "3D"/perspective framing
-  and the element-isolator are later polish.
+- Mockup frames: straight-on phone / browser-window / region-isolate. "3D"
+  perspective framing is later polish.
 
 ## Roadmap
 
-- **Phase 2** — JWT auth + Dodo Payments + Neon Postgres + server-side credit
-  gate on `POST /exports` + idempotent signed webhooks.
-- ~~**Phase 3** — multi-platform resizer (Twitter 16:9, PH 2:1, IG 1:1).~~ ✅ done
-- **Phase 4** — browser extension (localhost capture + true DOM-element click-isolate).
-- ~~**Phase 5** — element isolator (region crop -> macro shot) + logo auto-fill.~~ ✅ done (PWA region-based; DOM-element click is Phase 4)
+- ~~Multi-platform output (Twitter 16:9, PH 2:1, IG 1:1, composed per platform).~~ ✅
+- ~~Frames: phone / browser / region isolator + favicon logo auto-fill.~~ ✅
+- **Billing** (deferred) — auth + Dodo Payments + Neon Postgres + server-side
+  credit gate on `POST /exports` + idempotent signed webhooks.
+- Polish — 3D/perspective device tilt, landing page, more device skins.
+
+**No browser extension** — PWA-only by design.
 
 `spike/` is throwaway capture/driver experiments — not part of the app.
