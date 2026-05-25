@@ -1,0 +1,17 @@
+{
+  "comment": "Curated capture targets spanning static, SPA, marketing/SaaS, slow, and likely-blocked. Edit freely; bench scores whatever is here.",
+  "urls": [
+    "https://example.com",
+    "https://vercel.com",
+    "https://stripe.com",
+    "https://linear.app",
+    "https://tailwindcss.com",
+    "https://news.ycombinator.com",
+    "https://svelte.dev",
+    "https://vitejs.dev",
+    "https://supabase.com",
+    "https://fly.io",
+    "https://github.com",
+    "https://www.notion.so"
+  ]
+}

@@ -8,7 +8,6 @@ import net from "node:net";
 
 const CAPTURE_TIMEOUT_MS = 45_000;
 const NAV_TIMEOUT_MS = 18_000;
-const VIEWPORT_SETTLE_MS = 450;
 const ALLOW_PRIVATE_CAPTURE = process.env.ALLOW_PRIVATE_CAPTURE === "true";
 
 const VIEWPORTS = {
@@ -20,9 +19,14 @@ const VIEWPORTS = {
 // shot. Aborting these is the biggest capture-speed lever on marketing pages.
 const BLOCK_HOSTS = /(google-analytics|googletagmanager|doubleclick|google-ads|googlesyndication|googleadservices|facebook\.net|connect\.facebook|hotjar|segment\.(io|com)|mixpanel|amplitude|fullstory|intercom|drift|clarity\.ms|sentry\.io|datadoghq|cdn\.heapanalytics|stats\.g|analytics\.|pixel\.|tiktok|snapchat|bat\.bing|ads-twitter|cookielaw|onetrust|usercentrics)/i;
 
-// Fresh browser PER capture. Captures are serialized (concurrency=1), so there's
-// no win from sharing — and a shared browser that wedges on one bad/JS-heavy site
-// poisons every capture after it. Isolation kills the cascade outright.
+// One warm browser, reused across captures; each capture runs in a fresh incognito
+// BrowserContext for cookie/cache isolation (captures are serialized,
+// concurrency=1). Reusing the browser drops the per-capture Chromium cold-launch
+// (~300-800ms). A wedged browser is recycled — killed + relaunched — so it can't
+// poison the queue, preserving the old per-capture-isolation safety net.
+let browser = null;
+let launching = null;
+
 async function launchBrowser() {
   return puppeteer.launch({
     headless: true,
@@ -39,17 +43,41 @@ async function launchBrowser() {
   });
 }
 
-// Tear down a per-capture browser. close() can itself hang on a wedged Chromium,
-// so race it and SIGKILL the process as a backstop — guarantees memory is freed
-// and the next capture starts clean.
-async function killBrowser(browser) {
-  if (!browser) return;
-  await Promise.race([browser.close().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
-  try { browser.process()?.kill("SIGKILL"); } catch { /* already gone */ }
+// Lazily launch (and remember) the shared browser. Concurrent callers share the
+// in-flight launch. A disconnect (crash) nulls the handle so the next call relaunches.
+async function getBrowser() {
+  if (browser && browser.connected) return browser;
+  if (!launching) {
+    launching = launchBrowser()
+      .then((b) => {
+        browser = b;
+        b.on("disconnected", () => { if (browser === b) browser = null; });
+        return b;
+      })
+      .finally(() => { launching = null; });
+  }
+  return launching;
 }
 
-// Kept for the server's SIGTERM handler — no shared browser to close anymore.
-export async function closeBrowser() {}
+// close() can itself hang on a wedged Chromium, so race it and SIGKILL the process
+// as a backstop — guarantees memory is freed.
+async function killBrowser(b) {
+  if (!b) return;
+  await Promise.race([b.close().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
+  try { b.process()?.kill("SIGKILL"); } catch { /* already gone */ }
+}
+
+// Recycle the shared browser — the next capture relaunches a clean instance.
+async function recycleBrowser() {
+  const b = browser;
+  browser = null;
+  await killBrowser(b);
+}
+
+// Server SIGTERM handler — tear down the warm browser.
+export async function closeBrowser() {
+  await recycleBrowser();
+}
 
 function shortError(err) {
   const msg = String(err?.message || err || "unknown error").replace(/\s+/g, " ").trim();
@@ -92,14 +120,6 @@ async function waitForMeaningfulContent(page, timeout = 2500) {
   }, { timeout }).catch(() => {});
 }
 
-async function settleViewport(page) {
-  // Give responsive apps one paint cycle after viewport changes, then wait for
-  // page-level signals that usually indicate the hero is not still blank.
-  await new Promise((r) => setTimeout(r, VIEWPORT_SETTLE_MS));
-  await waitForMeaningfulContent(page);
-  await waitForFonts(page);
-}
-
 function isPrivateIp(ip) {
   if (net.isIPv4(ip)) {
     const [a, b] = ip.split(".").map(Number);
@@ -134,18 +154,51 @@ function scrapeBrand() {
   }).filter((i) => i.href);
   iconLinks.sort((a, b) => b.size - a.size);
 
+  // Weighted color tally: element background by area, with extra weight on
+  // brand-bearing surfaces (buttons, links, SVG fills) that carry the accent color
+  // marketing pages key off. Raw bg-by-area alone just surfaces page whites/greys.
   const tally = new Map();
+  const addColor = (c, weight) => {
+    if (!c || c === "transparent" || c === "rgba(0, 0, 0, 0)") return;
+    tally.set(c, (tally.get(c) || 0) + weight);
+  };
   for (const el of document.querySelectorAll("body *")) {
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) continue;
-    const bg = getComputedStyle(el).backgroundColor;
-    if (!bg || bg === "transparent" || bg === "rgba(0, 0, 0, 0)") continue;
-    tally.set(bg, (tally.get(bg) || 0) + r.width * r.height);
+    const s = getComputedStyle(el);
+    const area = r.width * r.height;
+    addColor(s.backgroundColor, area);
+    const tag = el.tagName;
+    if (tag === "BUTTON" || tag === "A" || el.getAttribute("role") === "button") addColor(s.backgroundColor, area * 4);
+    if (tag === "svg" || tag === "path") addColor(s.fill || s.color, 6000);
   }
-  const allColors = [...tally.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]);
-  // Canvas/Fabric chokes on CSS Color 4 (oklab/lab) in some engines — keep only
-  // rgb()/rgba() and hex; the UI override covers anything we drop.
-  const safe = allColors.filter((c) => /^(rgb|#)/i.test(c)).slice(0, 5);
+
+  // Canvas/Fabric chokes on CSS Color 4 (oklab/lab) — keep only rgb()/rgba()/#hex.
+  const isSafe = (c) => /^(rgb|#)/i.test(c);
+  const toRgb = (c) => {
+    const m = c.match(/rgba?\(([^)]+)\)/i);
+    if (m) { const [r, g, b] = m[1].split(",").map(parseFloat); return [r, g, b]; }
+    const h = c.match(/^#([0-9a-f]{6})$/i);
+    if (h) { const n = parseInt(h[1], 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+    return null;
+  };
+  // "Brand-useful" = saturated and neither near-white nor near-black.
+  const isBrandy = (c) => {
+    const p = toRgb(c); if (!p) return false;
+    const max = Math.max(...p), min = Math.min(...p);
+    const sat = max === 0 ? 0 : (max - min) / max;
+    const lum = (p[0] + p[1] + p[2]) / 3;
+    return sat >= 0.18 && lum > 24 && lum < 244;
+  };
+  const themeColor = document.querySelector('meta[name="theme-color"]')?.content || null;
+  const sorted = [...tally.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]).filter(isSafe);
+  // Prefer brand-useful colors (theme-color first); fall back to the raw sorted
+  // list for the rare mono design with no saturated colors. UI override covers all.
+  const safe = [...new Set([
+    ...(themeColor && isSafe(themeColor) && isBrandy(themeColor) ? [themeColor] : []),
+    ...sorted.filter(isBrandy),
+    ...sorted,
+  ])].slice(0, 5);
 
   // Same-origin internal links, nav/header-first, deduped — surfaced in the UI
   // as one-click "add this sub-page" suggestions for multi-URL composition.
@@ -168,14 +221,38 @@ function scrapeBrand() {
     if (links.length >= 8) break;
   }
 
+  // Headline candidate: first visible near-top <h1>. Better Hype Layer copy than
+  // <title> (which is often "Brand — tagline | SEO junk").
+  const vh = window.innerHeight || 800;
+  const h1 = [...document.querySelectorAll("h1")].find((h) => {
+    const r = h.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.top < vh * 1.5;
+  });
+  const headline = (h1?.textContent || "").trim().replace(/\s+/g, " ").slice(0, 80) || null;
+
+  // Render-quality signal: a near-empty page with no large hero image likely
+  // failed to render (bot-wall / JS error). The studio can offer og:image instead.
+  const bodyText = (document.body?.innerText || "").replace(/\s+/g, " ").trim();
+  const heroImageArea = [...document.images].reduce((max, img) => {
+    const r = img.getBoundingClientRect();
+    const a = r.top < vh && r.bottom > 0 && img.naturalWidth > 0 ? r.width * r.height : 0;
+    return a > max ? a : max;
+  }, 0);
+
   const ogImage = document.querySelector('meta[property="og:image"]');
   return {
     title: document.title,
     description: document.querySelector('meta[name="description"]')?.content || null,
-    themeColor: document.querySelector('meta[name="theme-color"]')?.content || null,
+    themeColor,
     favicons: iconLinks,
     ogImage: ogImage ? abs(ogImage.content) : null,
     dominantColors: safe,
+    headline,
+    quality: {
+      textLen: bodyText.length,
+      heroImageArea: Math.round(heroImageArea),
+      weakRender: bodyText.length < 60 && heroImageArea < window.innerWidth * vh * 0.06,
+    },
     links,
   };
 }
@@ -201,20 +278,17 @@ async function dismissConsent(page) {
   await new Promise((r) => setTimeout(r, 400));
 }
 
-// Step-scroll to the bottom (triggers lazy-load / IntersectionObserver images),
-// then snap back to the top so the screenshot starts at the hero.
+// Shots are viewport-only, so the hero is all that's captured. One nudge down to
+// just past the fold (kicks IntersectionObserver lazy-load on hero imagery) then
+// back to the top — no full-page walk, which the old version paid up to ~1.2s for
+// content that never lands in a viewport screenshot.
 async function autoScroll(page) {
   await page
     .evaluate(async () => {
-      const step = Math.max(window.innerHeight, 600);
-      const start = Date.now();
-      for (let y = 0; y < document.body.scrollHeight; y += step) {
-        window.scrollTo(0, y);
-        await new Promise((r) => setTimeout(r, 90));
-        if (Date.now() - start > 1200) break; // hard cap — stay in capture budget
-      }
+      window.scrollTo(0, Math.max(window.innerHeight, 600));
+      await new Promise((r) => setTimeout(r, 120));
       window.scrollTo(0, 0);
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 120));
     })
     .catch(() => {});
 }
@@ -223,7 +297,7 @@ async function autoScroll(page) {
  * Capture a public URL.
  * @returns {Promise<{url,host,ms,brand,shots:{mobile:Buffer,desktop:Buffer}}>}
  */
-async function captureOnce(url, { id, started, setBrowser }) {
+async function captureOnce(url, { id, started }) {
   let host;
   let target;
   try {
@@ -237,10 +311,12 @@ async function captureOnce(url, { id, started, setBrowser }) {
 
   const mark = (event, extra = {}) => logCapture(event, { id, host, ms: Date.now() - started, ...extra });
   mark("launching");
-  const browser = await launchBrowser();
-  setBrowser(browser);
+  const browser = await getBrowser();
+  // Fresh incognito context per capture: isolated cookies/cache/storage, torn down
+  // in finally — keeps the warm browser clean without paying a cold relaunch.
+  const ctx = await browser.createBrowserContext();
   mark("launched");
-  const page = await browser.newPage();
+  const page = await ctx.newPage();
   // Single nav attempt with a bounded ceiling. Realistic UA cuts bot-challenge
   // friction when capturing from a datacenter IP.
   page.setDefaultNavigationTimeout(NAV_TIMEOUT_MS);
@@ -286,7 +362,9 @@ async function captureOnce(url, { id, started, setBrowser }) {
       finalUrl: page.url(),
       navError: navError ? shortError(navError) : null,
     });
-    await new Promise((r) => setTimeout(r, 800));
+    // Short fixed beat for the first paint, then wait on a content signal rather
+    // than a long fixed sleep — fast pages proceed immediately, slow ones get time.
+    await new Promise((r) => setTimeout(r, 300));
 
     const hasBody = await page.evaluate(() => Boolean(document.body?.innerText?.trim() || document.body?.children?.length)).catch(() => false);
     if (navError && !hasBody) throw new Error(`page did not load: ${shortError(navError)}`);
@@ -308,11 +386,15 @@ async function captureOnce(url, { id, started, setBrowser }) {
     mark("brand:start");
     const brand = await page.evaluate(scrapeBrand);
 
+    // Content + fonts already settled above (mobile viewport). Each shot now only
+    // needs a short repaint after the viewport change — the first (mobile) shot is
+    // the already-settled state, the desktop shot just needs reflow time. Avoids
+    // re-paying the full settle (meaningful-content + fonts) twice.
     const shots = {};
     for (const [name, vp] of Object.entries(VIEWPORTS)) {
       mark("screenshot:start", { viewport: name });
       await page.setViewport(vp);
-      await settleViewport(page);
+      await new Promise((r) => setTimeout(r, name === "mobile" ? 120 : 260));
       try {
         shots[name] = await page.screenshot({ type: "png" }); // viewport only
       } catch (err) {
@@ -328,31 +410,43 @@ async function captureOnce(url, { id, started, setBrowser }) {
     mark("done", { captureMs: Date.now() - t0 });
     return { url, host, ms: Date.now() - t0, brand, shots };
   } finally {
-    await killBrowser(browser); // always kill — per-capture, no shared state
-    mark("browser:killed");
+    // Drop the incognito context (cookies/cache); the warm browser lives on.
+    await ctx.close().catch(() => {});
+    mark("context:closed");
   }
 }
 
+// Errors that mean the browser/session is likely wedged — recycle so it can't
+// poison the serialized queue.
+const WEDGE_RE = /target closed|protocol error|session closed|connection closed|browser has disconnected/i;
+
 // Public entry: bound each capture so a slow/hung page can't approach the API's
-// 90s cap and back up the concurrency=1 queue. On timeout the shared browser may
-// be wedged, so tear it down — the next capture relaunches a clean instance.
+// 90s cap and back up the concurrency=1 queue. On timeout — or a wedge-class
+// error — recycle the shared browser so the next capture relaunches clean.
 export async function capture(url) {
   let timer;
-  let browser = null;
+  let timedOut = false;
   const id = Math.random().toString(36).slice(2, 10);
   const started = Date.now();
   try {
     // 60s ceiling leaves margin under the API's 90s fetch timeout. On timeout,
-    // kill Chromium immediately so a wedged protocol call cannot hold the queue.
+    // recycle Chromium so a wedged protocol call cannot hold the queue.
     return await Promise.race([
-      captureOnce(url, { id, started, setBrowser: (b) => { browser = b; } }),
+      captureOnce(url, { id, started }),
       new Promise((_, rej) => {
         timer = setTimeout(() => {
+          timedOut = true;
           logCapture("timeout", { id, ms: Date.now() - started });
-          killBrowser(browser).finally(() => rej(new Error(`capture timed out after ${CAPTURE_TIMEOUT_MS / 1000}s`)));
+          recycleBrowser().finally(() => rej(new Error(`capture timed out after ${CAPTURE_TIMEOUT_MS / 1000}s`)));
         }, CAPTURE_TIMEOUT_MS);
       }),
     ]);
+  } catch (err) {
+    if (!timedOut && WEDGE_RE.test(String(err?.message || err))) {
+      logCapture("recycle", { id, reason: shortError(err) });
+      await recycleBrowser();
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }
