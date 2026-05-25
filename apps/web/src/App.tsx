@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
 import { capture, fetchFavicon, type CaptureResult } from "./lib/api";
-import { createStudio, renderMockup, exportGif, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont, type AnimationEffect, type HypeLayer, type HypeLayerKind } from "./lib/mockup";
+import { createStudio, renderMockup, exportGif, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont, type AnimationEffect, type BgMotion, type HypeLayer, type HypeLayerKind } from "./lib/mockup";
 import { PRESETS, type Preset } from "./lib/presets";
 import { SelectionOverlay } from "./components/SelectionOverlay";
 import { CaptureLoader } from "./components/CaptureLoader";
@@ -61,6 +61,13 @@ const SOCIAL_LOGOS = [
 ];
 
 const COMBINED_FRAME_OPTIONS: FrameKind[] = ["phone", "tablet", "browser"];
+const MOTION_TEMPLATES: { name: string; motion: BgMotion; background: BgStyle; effect: AnimationEffect; intensity: number; colors?: [string, string] }[] = [
+  { name: "Aurora", motion: "aurora", background: "glass", effect: "drift", intensity: 0.75, colors: ["#0891b2", "#111827"] },
+  { name: "Spark", motion: "sparkle", background: "radial", effect: "float", intensity: 0.7 },
+  { name: "Orbit", motion: "orbit", background: "solid", effect: "pop", intensity: 0.55, colors: ["#0f172a", "#020617"] },
+  { name: "Sweep", motion: "sweep", background: "gradient", effect: "slide", intensity: 0.65 },
+  { name: "Grain", motion: "grain", background: "grid", effect: "pulse", intensity: 0.45, colors: ["#111827", "#020617"] },
+];
 
 function rgbParts(c: string): [number, number, number] {
   if (c.startsWith("#")) {
@@ -139,6 +146,8 @@ export default function App() {
   const [titleFont, setTitleFont] = useState<TitleFont>("mono");
   const [titleColor, setTitleColor] = useState("#fafafa");
   const [animationEffect, setAnimationEffect] = useState<AnimationEffect>("float");
+  const [bgMotion, setBgMotion] = useState<BgMotion>("none");
+  const [bgMotionIntensity, setBgMotionIntensity] = useState(0.6);
   const [exportingGif, setExportingGif] = useState(false);
   const [showUrlPanel, setShowUrlPanel] = useState(true);
   const [hypeLayers, setHypeLayers] = useState<HypeLayer[]>([]);
@@ -211,6 +220,13 @@ export default function App() {
     setDeviceShadow(p.deviceShadow);
     setZoom(p.zoom);
     if (p.colors) setColors(p.colors);
+  }
+  function applyMotionTemplate(template: (typeof MOTION_TEMPLATES)[number]) {
+    setBackground(template.background);
+    setAnimationEffect(template.effect);
+    setBgMotion(template.motion);
+    setBgMotionIntensity(template.intensity);
+    if (template.colors) setColors(template.colors);
   }
 
   useEffect(() => {
@@ -319,7 +335,7 @@ export default function App() {
     if (!studio.current || exportingGif) return;
     setExportingGif(true);
     try {
-      await exportGif(studio.current, `hypeit-${shareHost}-${animationEffect}.gif`, animationEffect);
+      await exportGif(studio.current, `hypeit-${shareHost}-${animationEffect}.gif`, animationEffect, bgMotion, bgMotionIntensity);
     } finally {
       setExportingGif(false);
     }
@@ -665,6 +681,16 @@ export default function App() {
               </button>
             ))}
           </div>
+          <div className="border-t border-zinc-900 pt-3">
+            <label className="mb-2 block text-xs text-zinc-600">Moving background templates</label>
+            <div className="flex flex-wrap gap-1">
+              {MOTION_TEMPLATES.map((template) => (
+                <button key={template.name} onClick={() => applyMotionTemplate(template)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100">
+                  {template.name}
+                </button>
+              ))}
+            </div>
+          </div>
         </PanelSection>
 
         {HypeLayersPanel()}
@@ -803,6 +829,21 @@ export default function App() {
                 {effect}
               </button>
             ))}
+          </div>
+          <div>
+            <label className="mb-1 block text-xs text-zinc-600">Moving background</label>
+            <div className="grid grid-cols-3 gap-1">
+              {(["none", "aurora", "sparkle", "orbit", "sweep", "grain"] as BgMotion[]).map((motion) => (
+                <button key={motion} onClick={() => setBgMotion(motion)} className={`rounded border px-2 py-1.5 text-xs capitalize transition ${bgMotion === motion ? "border-zinc-100 bg-zinc-100 text-zinc-950 font-semibold" : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-600"}`}>
+                  {motion}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="text-xs text-zinc-600 block mb-1">Motion intensity</label>
+            <input type="range" min="0" max="1" step="0.05" value={bgMotionIntensity} onChange={(e) => setBgMotionIntensity(parseFloat(e.target.value))} className="w-full" />
+            <span className="text-xs text-zinc-600">{(bgMotionIntensity * 100).toFixed(0)}%</span>
           </div>
           <button onClick={onExportGif} disabled={!isReady || exportingGif} className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50">
             {exportingGif ? "Rendering GIF…" : "Export GIF"}
