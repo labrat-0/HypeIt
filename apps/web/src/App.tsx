@@ -107,10 +107,10 @@ function PanelSection({ title, children, defaultOpen = false }: { title: string;
   const [isOpen, setIsOpen] = useState(defaultOpen);
 
   return (
-    <details open={isOpen} onToggle={(e) => setIsOpen(e.currentTarget.open)} className="group rounded-lg border border-zinc-800 bg-zinc-950/40">
-      <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-xs font-semibold text-zinc-400 transition hover:text-zinc-100 [&::-webkit-details-marker]:hidden">
+    <details open={isOpen} onToggle={(e) => setIsOpen(e.currentTarget.open)} className="group rounded-xl border border-zinc-800 bg-zinc-950/50 shadow-sm shadow-black/20">
+      <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl bg-zinc-900/80 px-3 py-2.5 text-xs font-bold uppercase tracking-wide text-zinc-200 transition hover:bg-zinc-800 hover:text-white [&::-webkit-details-marker]:hidden">
         <span>{title}</span>
-        <span className="text-zinc-600 transition group-open:rotate-90">›</span>
+        <span className="text-zinc-500 transition group-open:rotate-90">›</span>
       </summary>
       <div className="space-y-3 border-t border-zinc-900 px-3 py-3">
         {children}
@@ -143,6 +143,7 @@ export default function App() {
   const [colors, setColors] = useState<[string, string]>(["#27272a", "#09090b"]);
   const [title, setTitle] = useState("");
   const [logo, setLogo] = useState<string | null>(null);
+  const [siteLogo, setSiteLogo] = useState<string | null>(null);
   const [logoPos, setLogoPos] = useState<LogoPosition>({ x: 0, y: 0, scale: 1, opacity: 1 });
   const [titleOffset, setTitleOffset] = useState<Offset>({ x: 0, y: 0 });
   const [titleShadow, setTitleShadow] = useState(1);
@@ -181,6 +182,9 @@ export default function App() {
   }
   async function useLogoTemplate(dataUrl: string) {
     setLogo(await rasterizeLogo(dataUrl));
+  }
+  function restoreSiteLogo() {
+    if (siteLogo) setLogo(siteLogo);
   }
   function refreshStudio() {
     window.location.reload();
@@ -266,7 +270,6 @@ export default function App() {
     const templateLayers: HypeLayer[] = template === "launch" ? [
       makeHypeLayer("badge", "NEW DROP", { ...a.badge, bgColor: palette.accent, color: palette.ink }),
       makeHypeLayer("headline", headlineText, { ...a.headline, color: palette.soft, bgColor: palette.accent }),
-      makeHypeLayer("arrow", isCombined ? "↙" : "↘", { ...a.arrow, color: palette.accent }),
       makeHypeLayer("cta", "Try it now", { ...a.cta, bgColor: palette.accent, color: palette.ink }),
     ] : template === "sale" ? [
       makeHypeLayer("badge", "LIMITED", { ...a.badge, bgColor: "#ef4444", color: "#ffffff" }),
@@ -275,7 +278,6 @@ export default function App() {
       makeHypeLayer("cta", "Get the deal", { ...a.cta, y: isCombined ? 0.84 : 0.74, bgColor: palette.accent, color: palette.ink }),
     ] : template === "feature" ? [
       makeHypeLayer("badge", "FEATURED", { ...a.badge, y: isCombined ? a.badge.y : 0.78, bgColor: palette.accent, color: palette.ink }),
-      makeHypeLayer("arrow", "↗", { ...a.arrow, x: isCombined ? a.arrow.x : 0.7, y: isCombined ? a.arrow.y : 0.28, color: palette.accent }),
       makeHypeLayer("headline", "Feature highlight", { ...a.headline, color: palette.soft, bgColor: palette.accent }),
       makeHypeLayer("cta", "See why", { ...a.cta, bgColor: palette.accent, color: palette.ink }),
     ] : template === "social" ? [
@@ -298,7 +300,6 @@ export default function App() {
     return [
       makeHypeLayer("badge", "NEW DROP", { ...a.badge, bgColor: palette.accent, color: palette.ink }),
       makeHypeLayer("headline", headlineText || "Built for launch", { ...a.headline, color: palette.soft, bgColor: palette.accent }),
-      makeHypeLayer("arrow", isCombined ? "↙" : "↘", { ...a.arrow, color: palette.accent }),
       makeHypeLayer("cta", "Try it now", { ...a.cta, bgColor: palette.accent, color: palette.ink }),
     ];
   }
@@ -333,6 +334,15 @@ export default function App() {
       studio.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (status !== "ready" || hypeLayers.length === 0) return;
+    const a = anchors();
+    setHypeLayers((cur) => cur.map((layer) => {
+      const anchor = a[layer.kind];
+      return anchor ? { ...layer, x: anchor.x, y: anchor.y, size: Math.min(layer.size, anchor.size + 0.18) } : layer;
+    }));
+  }, [activeFrame, isCombined]);
 
   // Re-render the active slide whenever inputs change.
   useEffect(() => {
@@ -400,6 +410,7 @@ export default function App() {
       setColors(pickColors(r.brand.dominantColors));
       setTitle(r.brand.title || "");
       setLogo(null);
+      setSiteLogo(null);
       setHypeLayers(autoHypeTemplate(r.brand.title || "Built for launch"));
       setSelectedLayerId(null);
       setStatus("ready");
@@ -410,7 +421,10 @@ export default function App() {
         r.brand.favicons.find((f) => /\.(png|jpe?g|webp)(\?|$)/i.test(f.href)) ||
         r.brand.favicons.find((f) => !/\.svg/i.test(f.href));
       if (fav) fetchFavicon(fav.href).then((d) => {
-        if (captureRun.current === run && d) setLogo(d);
+        if (captureRun.current === run && d) {
+          setSiteLogo(d);
+          setLogo(d);
+        }
       });
     } catch (e) {
       setShowUrlPanel(true);
@@ -596,7 +610,7 @@ export default function App() {
     return (
       <>
         {captures.length > 0 && (
-          <PanelSection title="Pages" defaultOpen>
+        <PanelSection title="Pages">
             <div className="space-y-2">
               {captures.map((c, i) => (
                 <div key={i} className={`rounded border p-2 ${activeSlide === i ? "border-zinc-500 bg-zinc-900" : "border-zinc-800 bg-zinc-900/40"}`}>
@@ -633,8 +647,13 @@ export default function App() {
           </PanelSection>
         )}
 
-        <PanelSection title="Logo" defaultOpen>
+        <PanelSection title="Logo">
           <input type="file" accept="image/*" onChange={onLogoFile} className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border file:border-zinc-800 file:text-xs file:bg-zinc-900 file:text-zinc-100 hover:file:border-zinc-600" />
+          {siteLogo && (
+            <button onClick={restoreSiteLogo} className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 py-2 text-xs font-semibold text-zinc-100 transition hover:border-zinc-500 hover:bg-zinc-800">
+              Restore site logo
+            </button>
+          )}
           <div className="grid grid-cols-2 gap-1">
             {SOCIAL_LOGOS.map((item) => (
               <button key={item.name} onClick={() => useLogoTemplate(item.dataUrl)} className="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-left text-[11px] text-zinc-300 transition hover:border-zinc-600 hover:text-zinc-100" title={`Insert ${item.name} logo`}>
@@ -686,11 +705,11 @@ export default function App() {
         <div>
           <label className="mb-2 block text-xs text-zinc-600">Layout templates</label>
           <div className="grid grid-cols-2 gap-1">
-            <button onClick={() => applyLayerTemplate("launch", HYPE_PALETTES[0])} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-2 text-left text-xs text-zinc-300 hover:border-zinc-600">Launch Stack</button>
-            <button onClick={() => applyLayerTemplate("sale", HYPE_PALETTES[1])} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-2 text-left text-xs text-zinc-300 hover:border-zinc-600">Sale Drop</button>
-            <button onClick={() => applyLayerTemplate("feature", HYPE_PALETTES[2])} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-2 text-left text-xs text-zinc-300 hover:border-zinc-600">Feature Callout</button>
-            <button onClick={() => applyLayerTemplate("social", HYPE_PALETTES[3])} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-2 text-left text-xs text-zinc-300 hover:border-zinc-600">Social Blast</button>
-            <button onClick={() => applyLayerTemplate("premium", HYPE_PALETTES[4])} className="rounded border border-zinc-800 bg-zinc-900 px-2 py-2 text-left text-xs text-zinc-300 hover:border-zinc-600">Premium</button>
+            <button onClick={() => applyLayerTemplate("launch", HYPE_PALETTES[0])} className="rounded-lg border border-zinc-700 bg-zinc-100 px-2 py-2 text-left text-xs font-bold text-zinc-950 hover:bg-white">Launch Stack</button>
+            <button onClick={() => applyLayerTemplate("sale", HYPE_PALETTES[1])} className="rounded-lg border border-rose-500/60 bg-rose-500/15 px-2 py-2 text-left text-xs font-bold text-rose-100 hover:bg-rose-500/25">Sale Drop</button>
+            <button onClick={() => applyLayerTemplate("feature", HYPE_PALETTES[2])} className="rounded-lg border border-emerald-400/50 bg-emerald-400/15 px-2 py-2 text-left text-xs font-bold text-emerald-100 hover:bg-emerald-400/25">Feature Callout</button>
+            <button onClick={() => applyLayerTemplate("social", HYPE_PALETTES[3])} className="rounded-lg border border-sky-400/50 bg-sky-400/15 px-2 py-2 text-left text-xs font-bold text-sky-100 hover:bg-sky-400/25">Social Blast</button>
+            <button onClick={() => applyLayerTemplate("premium", HYPE_PALETTES[4])} className="rounded-lg border border-fuchsia-400/50 bg-fuchsia-400/15 px-2 py-2 text-left text-xs font-bold text-fuchsia-100 hover:bg-fuchsia-400/25">Premium</button>
             <button onClick={() => setHypeLayers([])} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-2 text-left text-xs text-zinc-500 hover:border-zinc-600 hover:text-zinc-200">Clear</button>
           </div>
         </div>
@@ -718,7 +737,7 @@ export default function App() {
             <div>
               <label className="mb-1 block text-xs text-zinc-600">Add one layer</label>
               <div className="grid grid-cols-3 gap-1">
-                {(["headline", "cta", "emoji", "arrow", "badge", "price"] as HypeLayerKind[]).map((kind) => (
+                {(["headline", "cta", "emoji", "badge", "price"] as HypeLayerKind[]).map((kind) => (
                   <button key={kind} onClick={() => addHypeLayer(kind)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] capitalize text-zinc-400 hover:border-zinc-600 hover:text-zinc-100">
                     {kind}
                   </button>
@@ -789,7 +808,7 @@ export default function App() {
   function StylePanel() {
     return (
       <>
-        <PanelSection title="Platform" defaultOpen>
+        <PanelSection title="Platform">
           <div className="space-y-1">
             {(Object.keys(PLATFORMS) as PlatformKey[]).map((k) => (
               <button key={k} onClick={() => setPlatform(k)} className={`w-full text-left text-xs rounded px-2 py-1.5 border transition ${platform === k ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
@@ -822,7 +841,7 @@ export default function App() {
         {HypeLayersPanel()}
 
         {!isCombined && (
-          <PanelSection title="Frame" defaultOpen>
+          <PanelSection title="Frame">
             <div className="grid grid-cols-2 gap-1">
               {(["phone", "tablet", "browser", "isolate"] as FrameKind[]).map((f) => (
                 <button key={f} onClick={() => setActiveFrame(f)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${activeFrame === f ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
@@ -834,7 +853,7 @@ export default function App() {
         )}
 
         {isCombined && (
-          <PanelSection title="Combined Frames" defaultOpen>
+          <PanelSection title="Combined Frames">
             <div className="grid grid-cols-2 gap-1">
               <button onClick={() => applyFrameMix(["phone", "browser", "tablet", "browser"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Mixed</button>
               <button onClick={() => applyFrameMix(["browser"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Browsers</button>
@@ -861,7 +880,7 @@ export default function App() {
           </PanelSection>
         )}
 
-        <PanelSection title="Text" defaultOpen>
+        <PanelSection title="Text">
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Enter mockup title" className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
           <div className="grid grid-cols-2 gap-3">
             <div>
