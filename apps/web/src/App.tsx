@@ -160,13 +160,15 @@ export default function App() {
           {isReady && frame === "isolate" && result && (
             <SelectionOverlay src={result.shots.desktop} crop={crop} onChange={setCrop} />
           )}
-          <div className="bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
-            <canvas ref={canvasEl} />
-            {status === "idle" && (
-              <p className="text-zinc-600 text-sm text-center py-20">
-                Paste a public URL to generate a mockup.
-              </p>
-            )}
+          <div className="max-w-full lg:max-w-3xl max-h-[50vh] lg:max-h-[70vh] overflow-auto mx-auto w-full">
+            <div className="bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
+              <canvas ref={canvasEl} />
+              {status === "idle" && (
+                <p className="text-zinc-600 text-sm text-center py-20">
+                  Paste a public URL to generate a mockup.
+                </p>
+              )}
+            </div>
           </div>
         </div>
 
