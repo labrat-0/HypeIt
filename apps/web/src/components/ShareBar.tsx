@@ -34,7 +34,6 @@ export function ShareBar({ canvas, title, host }: { canvas: Canvas | null; title
     if (!canvas) return;
     try {
       const file = await exportFile(canvas, filename);
-      // @ts-expect-error canShare(files) is not in older lib DOM types
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title: "HypeIt", text });
         return;
