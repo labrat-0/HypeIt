@@ -38,6 +38,7 @@ export interface MockupOptions {
   deviceShadow?: number; // 0-1 device drop-shadow intensity (default 1)
   zoom?: number; // 0.7-1.15 device size multiplier (default 1)
   titlePos?: "top" | "bottom"; // title vertical placement (default "top")
+  screenshots?: string[]; // 2-4 shots → grid layout (overrides single `screenshot`)
 }
 
 const BEZEL = "#0a0a0a";
@@ -75,16 +76,23 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   bg.set("fill", makeBackground(opts.background ?? "gradient", c0, c1, W, H));
   canvas.add(bg);
 
-  // Device frame: derive size from the screenshot aspect so it never stretches.
-  // `zoom` scales the height fraction the device occupies.
-  const dh = plat.deviceH * zoom;
-  const img = await loadImage(opts.screenshot);
-  const imgW = img.width ?? 780;
-  const imgH = img.height ?? 1688;
-  if (opts.frame === "isolate" && opts.crop)
-    await drawIsolate(canvas, opts.screenshot, img, imgW, imgH, W, H, opts.crop, dh);
-  else if (opts.frame === "browser") drawBrowser(canvas, img, imgW, imgH, W, H, dh);
-  else drawPhone(canvas, img, imgW / imgH, imgW, W, H, dh);
+  // Multi-source grid (2-4 shots) takes precedence over the single device frame.
+  const multi = opts.screenshots?.filter(Boolean) ?? [];
+  if (multi.length > 1) {
+    await drawGrid(canvas, multi.slice(0, 4), W, H, zoom, opts.titlePos === "bottom");
+  } else {
+    // Device frame: derive size from the screenshot aspect so it never stretches.
+    // `zoom` scales the height fraction the device occupies.
+    const dh = plat.deviceH * zoom;
+    const single = multi[0] ?? opts.screenshot;
+    const img = await loadImage(single);
+    const imgW = img.width ?? 780;
+    const imgH = img.height ?? 1688;
+    if (opts.frame === "isolate" && opts.crop)
+      await drawIsolate(canvas, single, img, imgW, imgH, W, H, opts.crop, dh);
+    else if (opts.frame === "browser") drawBrowser(canvas, img, imgW, imgH, W, H, dh);
+    else drawPhone(canvas, img, imgW / imgH, imgW, W, H, dh);
+  }
 
   // Title — width-capped Textbox so long titles wrap. Horizontal align follows
   // the platform; vertical placement follows opts.titlePos (top default).
@@ -231,6 +239,49 @@ function drawBrowser(canvas: Canvas, img: FabricImage, imgW: number, imgH: numbe
     }),
   });
   canvas.add(img);
+}
+
+// Multi-source grid: 2-4 screenshots, each in a rounded browser-style card on
+// the shared backdrop. 2 → side by side; 3-4 → 2×2. Cards cover-fit + top-clip
+// so every tile is the page's hero, not a stretched thumbnail.
+async function drawGrid(canvas: Canvas, shots: string[], W: number, H: number, zoom: number, titleBottom: boolean) {
+  const n = shots.length;
+  const cols = n === 2 ? 2 : 2;
+  const rows = Math.ceil(n / cols);
+  const gap = Math.round(W * 0.03);
+  const margin = Math.round(W * 0.06 * (2 - zoom)); // zoom shrinks margin → bigger cards
+  // Leave headroom for the title strip on whichever edge it sits.
+  const topPad = titleBottom ? margin : Math.round(margin * 1.6);
+  const botPad = titleBottom ? Math.round(margin * 1.6) : margin;
+  const gridW = W - margin * 2;
+  const gridH = H - topPad - botPad;
+  const cellW = Math.floor((gridW - gap * (cols - 1)) / cols);
+  const cellH = Math.floor((gridH - gap * (rows - 1)) / rows);
+  const radius = 16;
+
+  for (let i = 0; i < n; i++) {
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    // Center a lone last item that would otherwise sit left in its row.
+    const itemsInRow = Math.min(cols, n - r * cols);
+    const rowW = itemsInRow * cellW + (itemsInRow - 1) * gap;
+    const rowLeft = margin + Math.round((gridW - rowW) / 2);
+    const left = rowLeft + c * (cellW + gap);
+    const top = topPad + r * (cellH + gap);
+
+    const img = await loadImage(shots[i]);
+    const iw = img.width ?? cellW;
+    const ih = img.height ?? cellH;
+    const cover = Math.max(cellW / iw, cellH / ih);
+    img.set({
+      left: left + (cellW - iw * cover) / 2,
+      top, // top-align so the hero shows, not the vertical center
+      scaleX: cover, scaleY: cover, selectable: false, evented: false,
+      shadow: dropShadow(),
+      clipPath: new Rect({ left, top, width: cellW, height: cellH, rx: radius, ry: radius, absolutePositioned: true }),
+    });
+    canvas.add(img);
+  }
 }
 
 // Isolator: blurred+darkened full screenshot behind a crisp, framed crop of the
