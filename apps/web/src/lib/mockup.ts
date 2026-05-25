@@ -4,23 +4,31 @@
 
 import { Canvas, Rect, FabricImage, Gradient, FabricText, Shadow } from "fabric";
 
+// Target platforms. The compositor re-centers the device frame mathematically
+// from these dimensions, so adding a size needs no layout code.
+export const PLATFORMS = {
+  twitter: { width: 1600, height: 900, label: "Twitter · 16:9" },
+  producthunt: { width: 1600, height: 800, label: "Product Hunt · 2:1" },
+  instagram: { width: 1200, height: 1200, label: "Instagram · 1:1" },
+} as const;
+
+export type PlatformKey = keyof typeof PLATFORMS;
+
 export interface MockupOptions {
   screenshot: string; // data URL (mobile capture)
   colors: [string, string]; // gradient stops
+  platform: PlatformKey;
   title?: string;
   logo?: string | null; // data URL
 }
-
-// Twitter/X landscape. Other platforms (PH 2:1, IG 1:1) are Phase 3.
-export const PLATFORM = { width: 1600, height: 900 };
 
 const BEZEL = "#0a0a0a";
 const FALLBACK: [string, string] = ["#27272a", "#09090b"];
 
 export function createStudio(el: HTMLCanvasElement): Canvas {
   return new Canvas(el, {
-    width: PLATFORM.width,
-    height: PLATFORM.height,
+    width: PLATFORMS.twitter.width,
+    height: PLATFORMS.twitter.height,
     selection: false,
     enableRetinaScaling: false, // export multiplier handles DPR explicitly
   });
@@ -32,7 +40,8 @@ async function loadImage(dataUrl: string): Promise<FabricImage> {
 
 export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise<void> {
   canvas.clear();
-  const { width: W, height: H } = PLATFORM;
+  const { width: W, height: H } = PLATFORMS[opts.platform];
+  canvas.setDimensions({ width: W, height: H }); // resize per platform
 
   // Background gradient.
   const [c0, c1] = opts.colors[0] && opts.colors[1] ? opts.colors : FALLBACK;

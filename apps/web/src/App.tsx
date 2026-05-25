@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
 import { capture, recordExport, type CaptureResult } from "./lib/api";
-import { createStudio, renderMockup, exportPng } from "./lib/mockup";
+import { createStudio, renderMockup, exportPng, PLATFORMS, type PlatformKey } from "./lib/mockup";
 
 type Status = "idle" | "capturing" | "ready" | "error";
 
@@ -25,6 +25,7 @@ export default function App() {
   const [colors, setColors] = useState<[string, string]>(["#27272a", "#09090b"]);
   const [title, setTitle] = useState("");
   const [logo, setLogo] = useState<string | null>(null);
+  const [platform, setPlatform] = useState<PlatformKey>("twitter");
 
   // Init Fabric studio once.
   useEffect(() => {
@@ -38,8 +39,8 @@ export default function App() {
   // Re-render mockup whenever inputs change.
   useEffect(() => {
     if (status !== "ready" || !result || !studio.current) return;
-    renderMockup(studio.current, { screenshot: result.shots.mobile, colors, title, logo });
-  }, [status, result, colors, title, logo]);
+    renderMockup(studio.current, { screenshot: result.shots.mobile, colors, title, logo, platform });
+  }, [status, result, colors, title, logo, platform]);
 
   async function onCapture() {
     if (!/^https?:\/\//i.test(url)) {
@@ -74,7 +75,7 @@ export default function App() {
   async function onExport() {
     if (!studio.current || !result) return;
     await recordExport(); // Phase 2: server credit gate happens here
-    exportPng(studio.current, `hypeit-${result.host}-twitter.png`);
+    exportPng(studio.current, `hypeit-${result.host}-${platform}.png`);
   }
 
   return (
@@ -120,6 +121,25 @@ export default function App() {
 
         {/* Controls */}
         <aside className={`space-y-5 ${status === "ready" ? "" : "opacity-40 pointer-events-none"}`}>
+          <div>
+            <label className="block text-xs text-zinc-500 mb-1">Platform</label>
+            <div className="space-y-1">
+              {(Object.keys(PLATFORMS) as PlatformKey[]).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setPlatform(k)}
+                  className={`w-full text-left text-xs rounded px-2 py-1.5 border ${
+                    platform === k
+                      ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"
+                      : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"
+                  }`}
+                >
+                  {PLATFORMS[k].label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs text-zinc-500 mb-1">Title</label>
             <input
@@ -170,7 +190,7 @@ export default function App() {
             onClick={onExport}
             className="w-full bg-zinc-100 text-zinc-950 rounded-md py-2 text-sm font-semibold hover:bg-white"
           >
-            Export PNG · 16:9
+            Export PNG · {PLATFORMS[platform].label.split("· ")[1]}
           </button>
         </aside>
       </div>

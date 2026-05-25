@@ -14,3 +14,6 @@ fly.*.log
 
 # OS
 .DS_Store
+
+# generated prod driver variants
+spike/*-prod.mjs
