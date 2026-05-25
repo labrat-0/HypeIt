@@ -30,6 +30,8 @@ export interface MockupOptions {
   crop?: Crop; // required when frame === "isolate"
   title?: string;
   logo?: string | null; // data URL
+  logoPos?: { x: number; y: number; scale: number; opacity: number };
+  titleShadow?: number; // 0-1 intensity multiplier
 }
 
 const BEZEL = "#0a0a0a";
@@ -83,6 +85,7 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   // Textbox so long titles wrap instead of overflowing.
   if (opts.title) {
     const centered = plat.titleAlign === "center";
+    const shadowIntensity = opts.titleShadow ?? 1;
     canvas.add(
       new Textbox(opts.title.slice(0, 90), {
         left: centered ? W / 2 : 56,
@@ -97,17 +100,24 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
         fill: "#fafafa",
         selectable: false,
         evented: false,
-        shadow: new Shadow({ color: "rgba(0,0,0,0.4)", blur: 8, offsetX: 0, offsetY: 2 }),
+        shadow: new Shadow({ color: `rgba(0,0,0,${0.4 * shadowIntensity})`, blur: Math.round(8 * shadowIntensity), offsetX: 0, offsetY: Math.round(2 * shadowIntensity) }),
       })
     );
   }
 
-  // Logo, top-right.
+  // Logo, positioned and scaled per opts.logoPos (default: top-right).
   if (opts.logo) {
     const logo = await loadImage(opts.logo);
-    const target = 88;
-    const s = target / Math.max(logo.width ?? target, logo.height ?? target);
-    logo.set({ left: W - target - 56, top: 48, scaleX: s, scaleY: s, selectable: false, evented: false });
+    const baseSize = 96;
+    const s = (baseSize / Math.max(logo.width ?? baseSize, logo.height ?? baseSize)) * (opts.logoPos?.scale ?? 1);
+    const baseX = W - baseSize - 48;
+    const baseY = 40;
+    const x = baseX + (opts.logoPos?.x ?? 0);
+    const y = baseY + (opts.logoPos?.y ?? 0);
+    logo.set({
+      left: x, top: y, scaleX: s, scaleY: s, opacity: opts.logoPos?.opacity ?? 1,
+      selectable: false, evented: false,
+    });
     canvas.add(logo);
   }
 
