@@ -10,6 +10,7 @@ import { ShareBar } from "./components/ShareBar";
 type Status = "idle" | "capturing" | "ready" | "error";
 type LogoPosition = { x: number; y: number; scale: number; opacity: number };
 type Offset = { x: number; y: number };
+type TemplateMode = "phone" | "tablet" | "browser" | "combined";
 
 function svgDataUrl(svg: string) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -67,6 +68,9 @@ const MOTION_TEMPLATES: { name: string; motion: BgMotion; background: BgStyle; e
   { name: "Orbit", motion: "orbit", background: "solid", effect: "pop", intensity: 0.55, colors: ["#0f172a", "#020617"] },
   { name: "Sweep", motion: "sweep", background: "gradient", effect: "slide", intensity: 0.65 },
   { name: "Grain", motion: "grain", background: "grid", effect: "pulse", intensity: 0.45, colors: ["#111827", "#020617"] },
+  { name: "Neon Sweep", motion: "sweep", background: "glass", effect: "slide", intensity: 0.82, colors: ["#06b6d4", "#111827"] },
+  { name: "Confetti Spark", motion: "sparkle", background: "burst", effect: "float", intensity: 0.86, colors: ["#f97316", "#111827"] },
+  { name: "Deep Orbit", motion: "orbit", background: "radial", effect: "drift", intensity: 0.68, colors: ["#7c3aed", "#020617"] },
 ];
 const HYPE_PALETTES = [
   { name: "Volt", accent: "#facc15", ink: "#111827", soft: "#ffffff" },
@@ -74,6 +78,16 @@ const HYPE_PALETTES = [
   { name: "Mint", accent: "#34d399", ink: "#052e2b", soft: "#ffffff" },
   { name: "Sky", accent: "#38bdf8", ink: "#082f49", soft: "#ffffff" },
   { name: "Plum", accent: "#c084fc", ink: "#1e102f", soft: "#ffffff" },
+];
+const TEMPLATE_PACKS: { name: string; layer: "launch" | "sale" | "feature" | "social" | "premium"; palette: number; motion: number; platform?: PlatformKey; frame?: FrameKind }[] = [
+  { name: "Fresh Launch", layer: "launch", palette: 0, motion: 0, platform: "twitter", frame: "phone" },
+  { name: "Deal Post", layer: "sale", palette: 1, motion: 3, platform: "instagram", frame: "phone" },
+  { name: "Feature Glow", layer: "feature", palette: 2, motion: 1, platform: "twitter", frame: "browser" },
+  { name: "Social Ready", layer: "social", palette: 3, motion: 2, platform: "instagram", frame: "phone" },
+  { name: "Premium Drop", layer: "premium", palette: 4, motion: 4, platform: "producthunt", frame: "tablet" },
+  { name: "Story Sale", layer: "sale", palette: 0, motion: 6, platform: "instagram", frame: "phone" },
+  { name: "App Launch", layer: "launch", palette: 3, motion: 5, platform: "twitter", frame: "phone" },
+  { name: "Clean Proof", layer: "feature", palette: 2, motion: 7, platform: "producthunt", frame: "browser" },
 ];
 
 function rgbParts(c: string): [number, number, number] {
@@ -194,7 +208,7 @@ export default function App() {
     const dark = luma(rgbParts(accent)) > 0.62 ? "#09090b" : "#fafafa";
     return { accent, dark };
   }
-  function templateMode() {
+  function templateMode(): TemplateMode {
     if (isCombined) return "combined";
     if (activeFrame === "browser") return "browser";
     if (activeFrame === "tablet") return "tablet";
@@ -226,17 +240,17 @@ export default function App() {
       emoji: { x: 0.19, y: 0.76, size: 0.78 },
     };
     return {
-      headline: { x: 0.5, y: 0.13, size: 0.74 },
-      badge: { x: 0.22, y: 0.18, size: 0.78 },
-      price: { x: 0.78, y: 0.18, size: 0.86 },
-      cta: { x: 0.77, y: 0.84, size: 0.86 },
+      headline: { x: 0.5, y: 0.11, size: 0.56 },
+      badge: { x: 0.24, y: 0.17, size: 0.62 },
+      price: { x: 0.78, y: 0.18, size: 0.68 },
+      cta: { x: 0.5, y: 0.88, size: 0.72 },
       arrow: { x: 0.3, y: 0.34, size: 0.86 },
-      emoji: { x: 0.18, y: 0.78, size: 0.8 },
+      emoji: { x: 0.18, y: 0.78, size: 0.68 },
     };
   }
-  function makeHypeLayer(kind: HypeLayerKind, text: string | undefined, patch: Partial<HypeLayer> = {}): HypeLayer {
+  function makeHypeLayer(kind: HypeLayerKind, text: string | undefined, patch: Partial<HypeLayer> = {}, mode = templateMode()): HypeLayer {
     const { accent, dark } = layerColors();
-    const pos = anchors()[kind];
+    const pos = anchors(mode)[kind];
     const defaults: Record<HypeLayerKind, Partial<HypeLayer>> = {
       headline: { text: text || primary?.brand.title || title || "Launch-ready in minutes", ...pos, color: "#ffffff", bgColor: accent },
       cta: { text: text || "Get it now", ...pos, color: dark, bgColor: accent },
@@ -264,43 +278,43 @@ export default function App() {
     setHypeLayers((cur) => [...cur, layer]);
     setSelectedLayerId(layer.id);
   }
-  function applyLayerTemplate(template: "launch" | "sale" | "feature" | "social" | "premium", palette = HYPE_PALETTES[0]) {
+  function applyLayerTemplate(template: "launch" | "sale" | "feature" | "social" | "premium", palette = HYPE_PALETTES[0], mode = templateMode()) {
     const headlineText = primary?.brand.title || title || "Built for launch";
-    const a = anchors();
+    const a = anchors(mode);
     const templateLayers: HypeLayer[] = template === "launch" ? [
-      makeHypeLayer("badge", "NEW DROP", { ...a.badge, bgColor: palette.accent, color: palette.ink }),
-      makeHypeLayer("headline", headlineText, { ...a.headline, color: palette.soft, bgColor: palette.accent }),
-      makeHypeLayer("cta", "Try it now", { ...a.cta, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("badge", "NEW DROP", { ...a.badge, bgColor: palette.accent, color: palette.ink }, mode),
+      makeHypeLayer("headline", headlineText, { ...a.headline, color: palette.soft, bgColor: palette.accent }, mode),
+      makeHypeLayer("cta", "Try it now", { ...a.cta, bgColor: palette.accent, color: palette.ink }, mode),
     ] : template === "sale" ? [
-      makeHypeLayer("badge", "LIMITED", { ...a.badge, bgColor: "#ef4444", color: "#ffffff" }),
-      makeHypeLayer("price", "$19", { ...a.price, size: a.price.size + 0.12, bgColor: palette.accent, color: palette.ink }),
-      makeHypeLayer("headline", "Launch deal is live", { ...a.headline, y: isCombined ? 0.91 : 0.84, size: a.headline.size - 0.05, color: palette.soft, bgColor: palette.accent }),
-      makeHypeLayer("cta", "Get the deal", { ...a.cta, y: isCombined ? 0.84 : 0.74, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("badge", "LIMITED", { ...a.badge, bgColor: "#ef4444", color: "#ffffff" }, mode),
+      makeHypeLayer("price", "$19", { ...a.price, size: a.price.size + 0.12, bgColor: palette.accent, color: palette.ink }, mode),
+      makeHypeLayer("headline", "Launch deal is live", { ...a.headline, y: mode === "combined" ? 0.91 : mode === "phone" ? 0.79 : 0.84, size: a.headline.size - 0.05, color: palette.soft, bgColor: palette.accent }, mode),
+      makeHypeLayer("cta", "Get the deal", { ...a.cta, y: mode === "combined" ? 0.84 : mode === "phone" ? 0.9 : 0.74, bgColor: palette.accent, color: palette.ink }, mode),
     ] : template === "feature" ? [
-      makeHypeLayer("badge", "FEATURED", { ...a.badge, y: isCombined ? a.badge.y : 0.78, bgColor: palette.accent, color: palette.ink }),
-      makeHypeLayer("headline", "Feature highlight", { ...a.headline, color: palette.soft, bgColor: palette.accent }),
-      makeHypeLayer("cta", "See why", { ...a.cta, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("badge", "FEATURED", { ...a.badge, y: mode === "combined" ? a.badge.y : 0.78, bgColor: palette.accent, color: palette.ink }, mode),
+      makeHypeLayer("headline", "Feature highlight", { ...a.headline, color: palette.soft, bgColor: palette.accent }, mode),
+      makeHypeLayer("cta", "See why", { ...a.cta, bgColor: palette.accent, color: palette.ink }, mode),
     ] : template === "social" ? [
-      makeHypeLayer("emoji", "✨", { ...a.emoji, color: palette.accent }),
-      makeHypeLayer("badge", "SHARE THIS", { ...a.badge, x: isCombined ? 0.82 : 0.78, bgColor: palette.accent, color: palette.ink }),
-      makeHypeLayer("headline", "Made to post fast", { ...a.headline, y: isCombined ? 0.91 : 0.83, color: palette.soft, bgColor: palette.accent }),
-      makeHypeLayer("cta", "Post it", { ...a.cta, x: isCombined ? 0.5 : 0.24, y: isCombined ? 0.84 : 0.74, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("emoji", "✨", { ...a.emoji, color: palette.accent }, mode),
+      makeHypeLayer("badge", "SHARE THIS", { ...a.badge, x: mode === "combined" ? 0.82 : 0.78, bgColor: palette.accent, color: palette.ink }, mode),
+      makeHypeLayer("headline", "Made to post fast", { ...a.headline, y: mode === "combined" ? 0.91 : 0.83, color: palette.soft, bgColor: palette.accent }, mode),
+      makeHypeLayer("cta", "Post it", { ...a.cta, x: mode === "combined" ? 0.5 : 0.24, y: mode === "combined" ? 0.84 : 0.74, bgColor: palette.accent, color: palette.ink }, mode),
     ] : [
-      makeHypeLayer("badge", "PRO", { ...a.badge, bgColor: palette.accent, color: palette.ink }),
-      makeHypeLayer("headline", "Premium product moment", { ...a.headline, color: palette.soft, bgColor: palette.accent }),
-      makeHypeLayer("price", "$49", { ...a.price, bgColor: palette.accent, color: palette.ink }),
-      makeHypeLayer("cta", "Upgrade now", { ...a.cta, x: isCombined ? 0.5 : 0.25, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("badge", "PRO", { ...a.badge, bgColor: palette.accent, color: palette.ink }, mode),
+      makeHypeLayer("headline", "Premium product moment", { ...a.headline, color: palette.soft, bgColor: palette.accent }, mode),
+      makeHypeLayer("price", "$49", { ...a.price, bgColor: palette.accent, color: palette.ink }, mode),
+      makeHypeLayer("cta", "Upgrade now", { ...a.cta, x: mode === "combined" ? 0.5 : 0.25, bgColor: palette.accent, color: palette.ink }, mode),
     ];
     setHypeLayers(templateLayers);
     setSelectedLayerId(templateLayers[templateLayers.length - 1]?.id ?? null);
   }
-  function autoHypeTemplate(headlineText: string) {
+  function autoHypeTemplate(headlineText: string, mode = templateMode()) {
     const palette = HYPE_PALETTES[0];
-    const a = anchors();
+    const a = anchors(mode);
     return [
-      makeHypeLayer("badge", "NEW DROP", { ...a.badge, bgColor: palette.accent, color: palette.ink }),
-      makeHypeLayer("headline", headlineText || "Built for launch", { ...a.headline, color: palette.soft, bgColor: palette.accent }),
-      makeHypeLayer("cta", "Try it now", { ...a.cta, bgColor: palette.accent, color: palette.ink }),
+      makeHypeLayer("badge", "NEW DROP", { ...a.badge, bgColor: palette.accent, color: palette.ink }, mode),
+      makeHypeLayer("headline", headlineText || "Built for launch", { ...a.headline, color: palette.soft, bgColor: palette.accent }, mode),
+      makeHypeLayer("cta", "Try it now", { ...a.cta, bgColor: palette.accent, color: palette.ink }, mode),
     ];
   }
   function updateHypeLayer(id: string, patch: Partial<HypeLayer>) {
@@ -325,6 +339,13 @@ export default function App() {
     setBgMotion(template.motion);
     setBgMotionIntensity(template.intensity);
     if (template.colors) setColors(template.colors);
+  }
+  function applyTemplatePack(pack: (typeof TEMPLATE_PACKS)[number]) {
+    const mode = isCombined ? "combined" : pack.frame === "browser" || pack.frame === "tablet" ? pack.frame : "phone";
+    if (pack.platform) setPlatform(pack.platform);
+    if (pack.frame && !isCombined) setActiveFrame(pack.frame);
+    applyMotionTemplate(MOTION_TEMPLATES[pack.motion]);
+    applyLayerTemplate(pack.layer, HYPE_PALETTES[pack.palette], mode);
   }
 
   useEffect(() => {
@@ -819,18 +840,31 @@ export default function App() {
         </PanelSection>
 
         <PanelSection title="Quick Hype" defaultOpen>
-          <div className="flex flex-wrap gap-1">
-            {PRESETS.map((p) => (
-              <button key={p.name} onClick={() => applyPreset(p)} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100 transition">
-                {p.name}
-              </button>
-            ))}
+          <div>
+            <label className="mb-2 block text-xs text-zinc-600">One-tap template packs</label>
+            <div className="grid grid-cols-2 gap-1">
+              {TEMPLATE_PACKS.map((pack) => (
+                <button key={pack.name} onClick={() => applyTemplatePack(pack)} className="rounded-lg border border-zinc-700 bg-zinc-100 px-2 py-2 text-left text-xs font-bold text-zinc-950 transition hover:bg-white">
+                  {pack.name}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="border-t border-zinc-900 pt-3">
-            <label className="mb-2 block text-xs text-zinc-600">Moving background templates</label>
+            <label className="mb-2 block text-xs text-zinc-600">Style-only looks</label>
             <div className="flex flex-wrap gap-1">
+              {PRESETS.map((p) => (
+                <button key={p.name} onClick={() => applyPreset(p)} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-500 hover:text-zinc-100 transition">
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="border-t border-zinc-900 pt-3">
+            <label className="mb-2 block text-xs text-zinc-600">Background motion looks</label>
+            <div className="grid grid-cols-2 gap-1">
               {MOTION_TEMPLATES.map((template) => (
-                <button key={template.name} onClick={() => applyMotionTemplate(template)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100">
+                <button key={template.name} onClick={() => applyMotionTemplate(template)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-left text-xs text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-100">
                   {template.name}
                 </button>
               ))}
