@@ -58,9 +58,9 @@ async function captureOnce(url: string, onTick?: (s: string) => void): Promise<C
     })
   );
 
-  // Poll up to ~4.5 minutes. Multi-URL batches sit behind a serial scraper
-  // queue (~45s/job), especially while a cold Fly machine starts Chromium.
-  for (let i = 0; i < 140; i++) {
+  // Poll up to ~5.5 minutes. Multi-URL batches sit behind a serial scraper
+  // queue (~55s/job); covers 4 heavy captures back-to-back plus overhead.
+  for (let i = 0; i < 170; i++) {
     await new Promise((r) => setTimeout(r, 2000));
     const job = await json(await fetch(`${API}/captures/${id}`));
     onTick?.(job.status);

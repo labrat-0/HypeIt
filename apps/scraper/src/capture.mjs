@@ -6,8 +6,8 @@ import puppeteer from "puppeteer";
 import dns from "node:dns/promises";
 import net from "node:net";
 
-const CAPTURE_TIMEOUT_MS = 45_000;
-const NAV_TIMEOUT_MS = 18_000;
+const CAPTURE_TIMEOUT_MS = 55_000;
+const NAV_TIMEOUT_MS = 25_000;
 const ALLOW_PRIVATE_CAPTURE = process.env.ALLOW_PRIVATE_CAPTURE === "true";
 
 const VIEWPORTS = {
@@ -39,7 +39,7 @@ async function launchBrowser() {
       "--disable-gpu",
       "--no-zygote",
     ],
-    protocolTimeout: 60_000, // a hung devtools call can't block forever
+    protocolTimeout: 75_000, // a hung devtools call can't block forever
   });
 }
 
@@ -397,6 +397,12 @@ async function captureOnce(url, { id, started }) {
     const hasBody = await page.evaluate(() => Boolean(document.body?.innerText?.trim() || document.body?.children?.length)).catch(() => false);
     if (navError && !hasBody) throw new Error(`page did not load: ${shortError(navError)}`);
     await waitForMeaningfulContent(page, 3500);
+
+    // Let SPA hydration / XHR-driven content settle. domcontentloaded fires before
+    // late JS renders; a bounded network-idle wait catches it without hanging.
+    // Fast pages return at the idle mark; busy pages cap at the timeout.
+    mark("netidle:start");
+    await page.waitForNetworkIdle({ idleTime: 500, timeout: 6000 }).catch(() => {});
 
     // Best-effort consent/cookie-wall dismissal — these overlays otherwise cover
     // the whole shot. Heuristic by design; failures are swallowed.
