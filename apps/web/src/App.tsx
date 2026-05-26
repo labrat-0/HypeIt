@@ -17,13 +17,23 @@ type Offset = { x: number; y: number };
 type TemplateMode = "phone" | "tablet" | "browser" | "combined";
 
 function svgDataUrl(svg: string) {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  // Ensure intrinsic width/height (our markup carries only viewBox). Without it
+  // Chrome reports naturalWidth/Height = 0, so canvas drawImage paints nothing.
+  const sized = /<svg[^>]*\swidth=/.test(svg)
+    ? svg
+    : svg.replace(/<svg\b/, `<svg width="120" height="120"`);
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sized)}`;
 }
 
 function rasterizeLogo(dataUrl: string, size = 512): Promise<string> {
   if (!dataUrl.startsWith("data:image/svg+xml")) return Promise.resolve(dataUrl);
   return new Promise((resolve) => {
     const img = new Image();
+    // Our logo SVGs declare only viewBox (no width/height), so Chrome reports
+    // naturalWidth/Height = 0 and drawImage would paint nothing. Forcing a
+    // concrete element size makes the SVG rasterize at that size.
+    img.width = size;
+    img.height = size;
     img.onload = () => {
       const canvas = document.createElement("canvas");
       canvas.width = size;
