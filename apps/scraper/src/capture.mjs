@@ -312,6 +312,19 @@ async function autoScroll(page) {
  * Capture a public URL.
  * @returns {Promise<{url,host,ms,brand,shots:{mobile:Buffer,desktop:Buffer}}>}
  */
+// One re-attempt on a transient screenshot failure. A protocol hiccup right
+// after a viewport resize is common and usually clears with a brief settle —
+// this recovers most of them without recycling the whole browser. A genuinely
+// wedged page still throws on the retry and bubbles up to capture()'s recovery.
+async function screenshotWithRetry(page) {
+  try {
+    return await page.screenshot({ type: "png" });
+  } catch {
+    await new Promise((r) => setTimeout(r, 350));
+    return await page.screenshot({ type: "png" });
+  }
+}
+
 async function captureOnce(url, { id, started }) {
   let host;
   let target;
@@ -418,7 +431,7 @@ async function captureOnce(url, { id, started }) {
       await page.setViewport(vp);
       await new Promise((r) => setTimeout(r, name === "mobile" ? 120 : 260));
       try {
-        shots[name] = await page.screenshot({ type: "png" }); // viewport only
+        shots[name] = await screenshotWithRetry(page); // viewport only
       } catch (err) {
         if (name === "desktop" && shots.mobile) {
           mark("screenshot:fallback", { viewport: name, error: shortError(err) });
@@ -439,19 +452,20 @@ async function captureOnce(url, { id, started }) {
 }
 
 // Errors that mean the browser/session is likely wedged — recycle so it can't
-// poison the serialized queue.
-const WEDGE_RE = /target closed|protocol error|session closed|connection closed|browser has disconnected/i;
+// poison the serialized queue. Includes the friendly screenshot-loss message
+// (friendlyCaptureFailure rewrites the raw protocol error) so a lost-page
+// screenshot also triggers recycle + retry instead of surfacing to the user.
+const WEDGE_RE = /target closed|protocol error|session closed|connection closed|browser has disconnected|capture worker lost the page/i;
 
-// Public entry: bound each capture so a slow/hung page can't approach the API's
-// 90s cap and back up the concurrency=1 queue. On timeout — or a wedge-class
-// error — recycle the shared browser so the next capture relaunches clean.
-export async function capture(url) {
+// One time-bounded attempt. On timeout — or a wedge-class error — recycle the
+// shared browser so the next attempt/capture relaunches clean.
+async function captureAttempt(url) {
   let timer;
   let timedOut = false;
   const id = Math.random().toString(36).slice(2, 10);
   const started = Date.now();
   try {
-    // 60s ceiling leaves margin under the API's 90s fetch timeout. On timeout,
+    // 45s ceiling; two attempts stay under the API's fetch timeout. On timeout,
     // recycle Chromium so a wedged protocol call cannot hold the queue.
     return await Promise.race([
       captureOnce(url, { id, started }),
@@ -471,5 +485,22 @@ export async function capture(url) {
     throw err;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+// Public entry. Retry once on a wedge-class error: the browser was just recycled,
+// so a fresh attempt on a clean Chromium recovers most transient "capture worker
+// lost the page" failures rather than surfacing them. Timeouts are NOT retried —
+// a genuinely slow page would just time out again and double the queue wait.
+export async function capture(url) {
+  try {
+    return await captureAttempt(url);
+  } catch (err) {
+    if (WEDGE_RE.test(String(err?.message || err))) {
+      logCapture("retry-after-wedge", { reason: shortError(err) });
+      await recycleBrowser(); // defensive: friendly-message paths may not have recycled
+      return await captureAttempt(url);
+    }
+    throw err;
   }
 }
