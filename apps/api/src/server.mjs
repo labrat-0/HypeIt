@@ -110,7 +110,7 @@ app.post("/checkout", requireDb, async (req, res) => {
     const user = await sessionUser(req);
     if (!user) return res.status(401).json({ error: "not signed in" });
     if (user.plan === "pro") return res.status(409).json({ error: "already pro" });
-    if (!isEmailWhitelisted(user.email)) return res.status(403).json({ error: "pro access not available yet" });
+    if (!isEmailWhitelisted(user.email)) return res.status(403).json({ error: "Subscription Available Soon" });
     const url = await createCheckout(user, `${WEB_BASE}/studio?upgraded=1`);
     res.json({ url });
   } catch (err) {

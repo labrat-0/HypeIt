@@ -151,25 +151,21 @@ function toHex(c: string): string {
 }
 
 const SECTION_COLORS = [
-  { bg: "bg-blue-950/60", border: "border-blue-700", text: "text-blue-300", hover: "hover:bg-blue-900/80" },
-  { bg: "bg-emerald-950/60", border: "border-emerald-700", text: "text-emerald-300", hover: "hover:bg-emerald-900/80" },
-  { bg: "bg-purple-950/60", border: "border-purple-700", text: "text-purple-300", hover: "hover:bg-purple-900/80" },
-  { bg: "bg-rose-950/60", border: "border-rose-700", text: "text-rose-300", hover: "hover:bg-rose-900/80" },
-  { bg: "bg-amber-950/60", border: "border-amber-700", text: "text-amber-300", hover: "hover:bg-amber-900/80" },
-  { bg: "bg-cyan-950/60", border: "border-cyan-700", text: "text-cyan-300", hover: "hover:bg-cyan-900/80" },
-  { bg: "bg-violet-950/60", border: "border-violet-700", text: "text-violet-300", hover: "hover:bg-violet-900/80" },
-  { bg: "bg-teal-950/60", border: "border-teal-700", text: "text-teal-300", hover: "hover:bg-teal-900/80" },
+  { bg: "bg-blue-950/60", border: "border-blue-700", text: "text-blue-300", hover: "hover:bg-blue-900/80", glow: "shadow-lg shadow-blue-900/50" },
+  { bg: "bg-emerald-950/60", border: "border-emerald-700", text: "text-emerald-300", hover: "hover:bg-emerald-900/80", glow: "shadow-lg shadow-emerald-900/50" },
+  { bg: "bg-purple-950/60", border: "border-purple-700", text: "text-purple-300", hover: "hover:bg-purple-900/80", glow: "shadow-lg shadow-purple-900/50" },
+  { bg: "bg-rose-950/60", border: "border-rose-700", text: "text-rose-300", hover: "hover:bg-rose-900/80", glow: "shadow-lg shadow-rose-900/50" },
+  { bg: "bg-amber-950/60", border: "border-amber-700", text: "text-amber-300", hover: "hover:bg-amber-900/80", glow: "shadow-lg shadow-amber-900/50" },
+  { bg: "bg-cyan-950/60", border: "border-cyan-700", text: "text-cyan-300", hover: "hover:bg-cyan-900/80", glow: "shadow-lg shadow-cyan-900/50" },
+  { bg: "bg-violet-950/60", border: "border-violet-700", text: "text-violet-300", hover: "hover:bg-violet-900/80", glow: "shadow-lg shadow-violet-900/50" },
+  { bg: "bg-teal-950/60", border: "border-teal-700", text: "text-teal-300", hover: "hover:bg-teal-900/80", glow: "shadow-lg shadow-teal-900/50" },
 ];
 
-let sectionCounter = 0;
-
-function PanelSection({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
-  const [isOpen, setIsOpen] = useState(defaultOpen);
-  const color = SECTION_COLORS[sectionCounter % SECTION_COLORS.length];
-  sectionCounter++;
+function PanelSection({ title, children, index, isActive, onOpen }: { title: string; children: React.ReactNode; index: number; isActive: boolean; onOpen: () => void }) {
+  const color = SECTION_COLORS[index % SECTION_COLORS.length];
 
   return (
-    <details open={isOpen} onToggle={(e) => setIsOpen(e.currentTarget.open)} className={`group rounded-xl border ${color.border} ${color.bg} shadow-sm shadow-black/20`}>
+    <details open={isActive} onToggle={(e) => { if (e.currentTarget.open) onOpen(); }} className={`group rounded-xl border ${color.border} ${color.bg} shadow-sm shadow-black/20 transition-shadow ${isActive ? color.glow : ""}`}>
       <summary className={`flex cursor-pointer list-none items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold uppercase tracking-wide ${color.text} transition ${color.hover} [&::-webkit-details-marker]:hidden`}>
         <span>{title}</span>
         <span className="opacity-60 transition group-open:rotate-90">›</span>
@@ -228,6 +224,7 @@ export default function App() {
   const [showUrlPanel, setShowUrlPanel] = useState(true);
   const [hypeLayers, setHypeLayers] = useState<HypeLayer[]>([]);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
+  const [activeSectionIndex, setActiveSectionIndex] = useState<number | null>(null);
 
   const primary = captures[0] ?? null;
   const isCombined = captures.length > 1 && activeSlide >= captures.length;
@@ -824,7 +821,7 @@ export default function App() {
     return (
       <>
         {captures.length > 0 && (
-        <PanelSection title="Pages">
+        <PanelSection title="Pages" index={0} isActive={activeSectionIndex === 0} onOpen={() => setActiveSectionIndex(0)}>
             <div className="space-y-2">
               {captures.map((c, i) => (
                 <div key={i} className={`rounded border p-2 ${activeSlide === i ? "border-zinc-500 bg-zinc-900" : "border-zinc-800 bg-zinc-900/40"}`}>
@@ -861,7 +858,7 @@ export default function App() {
           </PanelSection>
         )}
 
-        <PanelSection title="Logo">
+        <PanelSection title="Logo" index={1} isActive={activeSectionIndex === 1} onOpen={() => setActiveSectionIndex(1)}>
           <input type="file" accept="image/*" onChange={onLogoFile} className="text-xs w-full file:mr-2 file:py-1 file:px-2 file:rounded file:border file:border-zinc-800 file:text-xs file:bg-zinc-900 file:text-zinc-100 hover:file:border-zinc-600" />
           {siteLogo && (
             <button onClick={restoreSiteLogo} className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 py-2 text-xs font-semibold text-zinc-100 transition hover:border-zinc-500 hover:bg-zinc-800">
@@ -915,7 +912,7 @@ export default function App() {
     const swatches = ["#ffffff", "#09090b", layerColors().accent, ...(primary?.brand.dominantColors ?? [])].slice(0, 7);
 
     return (
-      <PanelSection title="Hype Layers ✦">
+      <PanelSection title="Hype Layers ✦" index={2} isActive={activeSectionIndex === 2} onOpen={() => setActiveSectionIndex(2)}>
         <div>
           <label className="mb-2 block text-xs text-zinc-600">Layout templates</label>
           <div className="grid grid-cols-2 gap-1">
@@ -1022,7 +1019,7 @@ export default function App() {
   function StylePanel() {
     return (
       <>
-        <PanelSection title="Platform">
+        <PanelSection title="Platform" index={3} isActive={activeSectionIndex === 3} onOpen={() => setActiveSectionIndex(3)}>
           <div className="space-y-1">
             {(Object.keys(PLATFORMS) as PlatformKey[]).map((k) => (
               <button key={k} onClick={() => setPlatform(k)} className={`w-full text-left text-xs rounded px-2 py-1.5 border transition ${platform === k ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
@@ -1032,7 +1029,7 @@ export default function App() {
           </div>
         </PanelSection>
 
-        <PanelSection title="Quick Hype">
+        <PanelSection title="Quick Hype" index={4} isActive={activeSectionIndex === 4} onOpen={() => setActiveSectionIndex(4)}>
           <label className="mb-2 block text-xs text-zinc-600">Swipe looks — packs, styles &amp; motion</label>
           <LooksCarousel items={looks} activeName={activeLook} onPick={pickLook} />
           <p className="mt-1 text-[10px] text-zinc-600">Scroll, swipe, or use ‹ › — applies live.</p>
@@ -1041,7 +1038,7 @@ export default function App() {
         {HypeLayersPanel()}
 
         {!isCombined && (
-          <PanelSection title="Frame">
+          <PanelSection title="Frame" index={5} isActive={activeSectionIndex === 5} onOpen={() => setActiveSectionIndex(5)}>
             <div className="grid grid-cols-2 gap-1">
               {(["phone", "tablet", "browser", "isolate"] as FrameKind[]).map((f) => (
                 <button key={f} onClick={() => setActiveFrame(f)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${activeFrame === f ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
@@ -1053,7 +1050,7 @@ export default function App() {
         )}
 
         {isCombined && (
-          <PanelSection title="Combined Frames">
+          <PanelSection title="Combined Frames" index={6} isActive={activeSectionIndex === 6} onOpen={() => setActiveSectionIndex(6)}>
             <div className="grid grid-cols-2 gap-1">
               <button onClick={() => applyFrameMix(["phone", "browser", "tablet", "browser"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Mixed</button>
               <button onClick={() => applyFrameMix(["browser"])} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600">Browsers</button>
@@ -1080,7 +1077,7 @@ export default function App() {
           </PanelSection>
         )}
 
-        <PanelSection title="Text">
+        <PanelSection title="Text" index={7} isActive={activeSectionIndex === 7} onOpen={() => setActiveSectionIndex(7)}>
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Enter mockup title" className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -1096,7 +1093,7 @@ export default function App() {
           </div>
         </PanelSection>
 
-        <PanelSection title="Typography">
+        <PanelSection title="Typography" index={8} isActive={activeSectionIndex === 8} onOpen={() => setActiveSectionIndex(8)}>
           <div className="grid grid-cols-2 gap-1">
             {(Object.keys(TITLE_FONTS) as TitleFont[]).map((f) => (
               <button key={f} onClick={() => setTitleFont(f)} style={{ fontFamily: TITLE_FONTS[f] }} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${titleFont === f ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
@@ -1106,7 +1103,7 @@ export default function App() {
           </div>
         </PanelSection>
 
-        <PanelSection title="Color & Backdrop">
+        <PanelSection title="Color & Backdrop" index={9} isActive={activeSectionIndex === 9} onOpen={() => setActiveSectionIndex(9)}>
           <label className="block text-xs text-zinc-600">Font Color</label>
           <div className="flex flex-wrap items-center gap-1">
             {["#fafafa", "#000000", ...(primary?.brand.dominantColors ?? [])].slice(0, 7).map((c, i) => (
@@ -1141,7 +1138,7 @@ export default function App() {
           </div>
         </PanelSection>
 
-        <PanelSection title="Layout & Effects">
+        <PanelSection title="Layout & Effects" index={10} isActive={activeSectionIndex === 10} onOpen={() => setActiveSectionIndex(10)}>
           <label className="block text-xs text-zinc-600">Title Position</label>
           <div className="grid grid-cols-2 gap-1">
             {(["top", "bottom"] as const).map((p) => (
@@ -1167,7 +1164,7 @@ export default function App() {
           </div>
         </PanelSection>
 
-        <PanelSection title="GIF Animation">
+        <PanelSection title="GIF Animation" index={11} isActive={activeSectionIndex === 11} onOpen={() => setActiveSectionIndex(11)}>
           <div className="grid grid-cols-3 gap-1">
             {(["float", "pop", "spotlight", "drift", "pulse", "slide"] as AnimationEffect[]).map((effect) => (
               <button key={effect} onClick={() => setAnimationEffect(effect)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${animationEffect === effect ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
