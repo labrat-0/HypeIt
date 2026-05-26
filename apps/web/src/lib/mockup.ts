@@ -4,6 +4,7 @@
 
 import { Canvas, Rect, FabricImage, Gradient, Textbox, Shadow, Circle, Pattern, filters } from "fabric";
 import { GIFEncoder, quantize, applyPalette } from "gifenc";
+import { Muxer, ArrayBufferTarget } from "mp4-muxer";
 
 // Target platforms. Beyond dimensions, each carries layout tuning so the output
 // is composed for that platform's conventions — not one layout naively scaled.
@@ -1065,6 +1066,58 @@ export async function exportGif(canvas: Canvas, filename: string, effect: Animat
   // Copy into a fresh Uint8Array so the buffer is a plain ArrayBuffer (gif.bytes()
   // is typed over ArrayBufferLike, which BlobPart rejects).
   const blob = new Blob([new Uint8Array(gif.bytes())], { type: "image/gif" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/**
+ * Export a smooth MP4 (H.264 via WebCodecs) of the motion background. Unlike the
+ * GIF, the foreground mockup is frozen — only the procedural background animates,
+ * giving clean gradients + true color that GIF's 128-color palette can't.
+ * Throws if WebCodecs is unavailable so the caller can fall back to GIF.
+ */
+export async function exportMp4(canvas: Canvas, filename: string, motion: BgMotion, motionIntensity = 0.6, colors: [string, string] = ["#22d3ee", "#a855f7"]): Promise<void> {
+  if (typeof VideoEncoder === "undefined") throw new Error("Video export needs a Chromium-based or recent browser. Try Export GIF instead.");
+
+  const source = await loadBitmap(canvas.toDataURL({ format: "png", multiplier: 1 }));
+  const maxW = 720;
+  const scale = Math.min(1, maxW / source.width);
+  // H.264 requires even dimensions.
+  const w = Math.max(2, Math.round(source.width * scale / 2) * 2);
+  const h = Math.max(2, Math.round(source.height * scale / 2) * 2);
+  const out = document.createElement("canvas");
+  out.width = w;
+  out.height = h;
+  const ctx = out.getContext("2d");
+  if (!ctx) throw new Error("Could not create video canvas");
+
+  const fps = 30;
+  const totalFrames = 150; // 5s loop
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({ target, video: { codec: "avc", width: w, height: h }, fastStart: "in-memory" });
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    error: (e) => { throw e; },
+  });
+  encoder.configure({ codec: "avc1.42001f", width: w, height: h, bitrate: 2_500_000, framerate: fps });
+
+  for (let i = 0; i < totalFrames; i++) {
+    const t = i / totalFrames;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(source, 0, 0, w, h);
+    drawMotionBackground(ctx, motion, t, w, h, motionIntensity, colors);
+    const frame = new VideoFrame(out, { timestamp: (i * 1e6) / fps, duration: 1e6 / fps });
+    encoder.encode(frame, { keyFrame: i % 30 === 0 });
+    frame.close();
+  }
+  await encoder.flush();
+  encoder.close();
+  muxer.finalize();
+
+  const blob = new Blob([target.buffer], { type: "video/mp4" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = filename;
