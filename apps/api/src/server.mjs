@@ -14,7 +14,7 @@ import cors from "cors";
 import { randomUUID } from "node:crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
-import { dbEnabled, migrate } from "./db.mjs";
+import { dbEnabled, migrate, query } from "./db.mjs";
 import { upsertUser, createMagicToken, consumeMagicToken, createSession, destroySession, sessionUser, sendMagicLink } from "./auth.mjs";
 import { billingEnabled, webhookEnabled, createCheckout, verifyWebhook, applySubscriptionEvent } from "./billing.mjs";
 
@@ -219,10 +219,30 @@ app.get("/favicon", async (req, res) => {
   }
 });
 
-// Phase 1 stub. Phase 2: verify auth + decrement credits server-side before
-// returning a signed export token. Client-side enforcement is bypassable.
-app.post("/exports", (_req, res) => {
-  res.json({ ok: true, stub: true });
+// Export gate. Sign-in required; pro is unlimited; free is capped per UTC day
+// via export_usage (atomic upsert). Returns remaining for the day. The image is
+// produced client-side, so this is a soft money gate (acceptable for MVP).
+const FREE_DAILY_EXPORTS = Number(process.env.FREE_DAILY_EXPORTS || 5);
+
+app.post("/exports", requireDb, async (req, res) => {
+  try {
+    const user = await sessionUser(req);
+    if (!user) return res.status(401).json({ error: "sign in to export" });
+    if (user.plan === "pro") return res.json({ plan: "pro", remaining: null });
+    const { rows } = await query(
+      `INSERT INTO export_usage (user_id, day, count) VALUES ($1, current_date, 1)
+         ON CONFLICT (user_id, day) DO UPDATE SET count = export_usage.count + 1
+       RETURNING count`,
+      [user.id]
+    );
+    const count = rows[0].count;
+    if (count > FREE_DAILY_EXPORTS) {
+      return res.status(402).json({ error: "daily free limit reached", plan: "free", remaining: 0, limit: FREE_DAILY_EXPORTS });
+    }
+    res.json({ plan: "free", remaining: FREE_DAILY_EXPORTS - count, limit: FREE_DAILY_EXPORTS });
+  } catch (err) {
+    res.status(500).json({ error: String(err.message || err) });
+  }
 });
 
 // Run schema migration on boot (no-op without DATABASE_URL), then listen.
