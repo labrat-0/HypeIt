@@ -52,6 +52,15 @@ export async function fetchMe(): Promise<Account | null> {
   return res.json();
 }
 
+/** Create a Dodo checkout session for the signed-in user; returns the URL. */
+export async function startCheckout(): Promise<string> {
+  const d = await body(await fetch(`${API}/checkout`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${getToken()}` },
+  }));
+  return d.url;
+}
+
 export async function logout(): Promise<void> {
   const t = getToken();
   if (t) await fetch(`${API}/auth/logout`, { method: "POST", headers: { Authorization: `Bearer ${t}` } }).catch(() => {});
