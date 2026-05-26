@@ -85,11 +85,27 @@ export async function fetchFavicon(url: string): Promise<string | null> {
   }
 }
 
-/** Phase 1 stub. Phase 2: server returns a signed token after a credit check. */
-export async function recordExport(): Promise<void> {
-  await fetch(`${API}/exports`, {
+import { getToken } from "./auth";
+
+export type ExportClaim = { plan: "free" | "pro"; remaining: number | null };
+/** Reason an export was refused: "auth" = sign in required, "limit" = free cap hit. */
+export class ExportDenied extends Error {
+  constructor(public reason: "auth" | "limit", message: string) {
+    super(message);
+  }
+}
+
+/** Claim one export against the server gate. Resolves with the plan + remaining
+ * daily exports, or throws ExportDenied (sign in / over limit). */
+export async function claimExport(): Promise<ExportClaim> {
+  const token = getToken();
+  const res = await fetch(`${API}/exports`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: "{}",
-  }).catch(() => {});
+  });
+  if (res.status === 401) throw new ExportDenied("auth", "Sign in to export.");
+  if (res.status === 402) throw new ExportDenied("limit", "Daily free limit reached — upgrade to Pro for unlimited exports.");
+  const body = await json(res);
+  return { plan: body.plan, remaining: body.remaining ?? null };
 }

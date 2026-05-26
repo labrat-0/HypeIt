@@ -9,7 +9,7 @@ import { ShareBar } from "./components/ShareBar";
 import { LooksCarousel, type LookItem } from "./components/LooksCarousel";
 import { AuthBar } from "./components/AuthBar";
 import { fetchMe, verifyMagic, type Account } from "./lib/auth";
-import { canUse } from "./lib/plan";
+import { canUse, isPro, setPlan, type ProFeature } from "./lib/plan";
 
 type Status = "idle" | "capturing" | "ready" | "error";
 type LogoPosition = { x: number; y: number; scale: number; opacity: number };
@@ -209,6 +209,7 @@ export default function App() {
   const [activeLook, setActiveLook] = useState<string | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [exportingGif, setExportingGif] = useState(false);
+  const [proNote, setProNote] = useState("");
   const [showUrlPanel, setShowUrlPanel] = useState(true);
   const [hypeLayers, setHypeLayers] = useState<HypeLayer[]>([]);
   const [selectedLayerId, setSelectedLayerId] = useState<string | null>(null);
@@ -429,7 +430,10 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const token = params.get("token");
     if (token) {
+      // verifyMagic returns plan "free"; refresh from /me for the true plan
+      // (a returning Pro user must not be shown free until reload).
       verifyMagic(token)
+        .then(() => fetchMe())
         .then(setAccount)
         .catch(() => {})
         .finally(() => window.history.replaceState({}, "", "/studio"));
@@ -447,6 +451,19 @@ export default function App() {
       fetchMe().then(setAccount).catch(() => {});
     }
   }, []);
+
+  // Keep the feature gates in sync with the signed-in plan (signed-out = free).
+  useEffect(() => { setPlan(account?.plan); }, [account]);
+
+  function flashPro(msg: string) {
+    setProNote(msg);
+    setTimeout(() => setProNote(""), 4000);
+  }
+  // Run `action` if the plan unlocks `feature`, else surface an upgrade nudge.
+  function gatePro(feature: ProFeature, label: string, action: () => void) {
+    if (canUse(feature)) action();
+    else flashPro(`${label} is a Pro feature — upgrade to unlock.`);
+  }
 
   useEffect(() => {
     if (status !== "ready" || hypeLayers.length === 0) return;
@@ -626,6 +643,7 @@ export default function App() {
 
   async function onExportGif() {
     if (!studio.current || exportingGif) return;
+    if (!isPro()) return flashPro("Animated GIF export is a Pro feature — upgrade to unlock.");
     setExportingGif(true);
     try {
       await exportGif(studio.current, `hypeit-${shareHost}-${animationEffect}.gif`, animationEffect, bgMotion, bgMotionIntensity, colors);
@@ -701,16 +719,16 @@ export default function App() {
           <div className="flex flex-wrap items-center gap-2">
             {extraUrls.length < 3 && (
               <button
-                onClick={() => addExtraUrl()}
+                onClick={() => gatePro("multiUrl", "Multi-page mockups", () => addExtraUrl())}
                 className="text-xs text-zinc-500 hover:text-zinc-200 border border-zinc-800 hover:border-zinc-600 rounded px-2 py-1"
               >
-                + add page <span className="text-zinc-600">(up to 4)</span>
+                + add page <span className="text-zinc-600">{isPro() ? "(up to 4)" : "PRO"}</span>
               </button>
             )}
             {primary?.brand.links?.slice(0, 6).map((l) => (
               <button
                 key={l.href}
-                onClick={() => extraUrls.length < 3 && addExtraUrl(l.href)}
+                onClick={() => extraUrls.length < 3 && gatePro("multiUrl", "Multi-page mockups", () => addExtraUrl(l.href))}
                 disabled={extraUrls.length >= 3 || extraUrls.includes(l.href)}
                 title={l.href}
                 className="text-xs text-zinc-400 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 hover:border-zinc-600 hover:text-zinc-200 disabled:opacity-40"
@@ -722,6 +740,7 @@ export default function App() {
         </div>
         </details>
         {status === "error" && <p className="text-red-400 text-xs mt-3 max-w-[90rem] mx-auto">⚠ {error}</p>}
+        {proNote && <p className="text-amber-400 text-xs mt-3 max-w-[90rem] mx-auto">⚡ {proNote}</p>}
       </div>
 
       {/* Studio: [ Sources | Canvas | Style ] on desktop. */}
@@ -816,7 +835,7 @@ export default function App() {
 
               {captures.length > 1 && (
                 <button
-                  onClick={() => setActiveSlide(captures.length)}
+                  onClick={() => gatePro("premiumLayouts", "Combined grid", () => setActiveSlide(captures.length))}
                   className={`w-full text-left text-xs rounded border px-2 py-2 transition ${isCombined ? "border-zinc-500 bg-zinc-900 text-zinc-100 font-semibold" : "border-zinc-800 bg-zinc-900/40 text-zinc-300 hover:border-zinc-600"}`}
                 >
                   {isCombined ? "▸ " : ""}Combined grid <span className="text-zinc-600">PRO</span>
@@ -1156,7 +1175,7 @@ export default function App() {
             <span className="text-xs text-zinc-600">{(bgMotionIntensity * 100).toFixed(0)}%</span>
           </div>
           <button onClick={onExportGif} disabled={!isReady || exportingGif} className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50">
-            {exportingGif ? "Rendering GIF…" : "Export GIF"}
+            {exportingGif ? "Rendering GIF…" : isPro() ? "Export GIF" : "Export GIF — Pro"}
           </button>
         </PanelSection>
 
