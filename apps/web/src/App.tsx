@@ -761,7 +761,7 @@ export default function App() {
               <CaptureLoader tick={tick} />
             </div>
           )}
-          <div className={`sticky top-[68px] z-30 max-w-full max-h-[60vh] overflow-auto mx-auto w-full rounded-lg bg-zinc-950/95 pb-2 lg:static lg:z-auto lg:max-w-3xl lg:max-h-[70vh] lg:bg-transparent lg:pb-0 ${status === "capturing" ? "hidden" : ""}`}>
+          <div className={`sticky top-[68px] z-30 max-w-full max-h-[35vh] overflow-auto mx-auto w-full rounded-lg bg-zinc-950/95 pb-2 lg:static lg:z-auto lg:max-w-3xl lg:max-h-[70vh] lg:bg-transparent lg:pb-0 ${status === "capturing" ? "hidden" : ""}`}>
             <div className="relative bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
               <canvas ref={canvasEl} />
               {/* Live motion overlay — animates bgMotion over the static mockup.
@@ -900,7 +900,7 @@ export default function App() {
     const swatches = ["#ffffff", "#09090b", layerColors().accent, ...(primary?.brand.dominantColors ?? [])].slice(0, 7);
 
     return (
-      <PanelSection title="Hype Layers ✦" defaultOpen>
+      <PanelSection title="Hype Layers ✦">
         <div>
           <label className="mb-2 block text-xs text-zinc-600">Layout templates</label>
           <div className="grid grid-cols-2 gap-1">
@@ -1017,7 +1017,7 @@ export default function App() {
           </div>
         </PanelSection>
 
-        <PanelSection title="Quick Hype" defaultOpen>
+        <PanelSection title="Quick Hype">
           <label className="mb-2 block text-xs text-zinc-600">Swipe looks — packs, styles &amp; motion</label>
           <LooksCarousel items={looks} activeName={activeLook} onPick={pickLook} />
           <p className="mt-1 text-[10px] text-zinc-600">Scroll, swipe, or use ‹ › — applies live.</p>
