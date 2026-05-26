@@ -1,15 +1,23 @@
-// Paywall seams. No enforcement yet — flip IS_PRO to false later and gate the
-// features tagged below. Phase 2 (auth + billing) reads the real plan here.
-
-export const IS_PRO = true; // dev: everything unlocked
+// Paywall feature gates. The current plan is set from the signed-in account
+// (App calls setPlan on auth change); signed-out defaults to free. Export volume
+// is enforced server-side (POST /exports); these gates lock Pro-only features in
+// the UI. Client locks are bypassable — the server export gate is the real one.
 
 export const PRO_FEATURES = {
   multiUrl: "Compose up to 4 pages in one mockup",
-  premiumLayouts: "Grid + hero-thumbnail multi-source layouts",
-  premiumEffects: "Radial backdrop, tilt, shadow tuning",
+  premiumLayouts: "Combined grid + multi-source layouts",
+  premiumEffects: "Premium motion backdrops",
+  gif: "Animated GIF export",
 } as const;
 
 export type ProFeature = keyof typeof PRO_FEATURES;
 
-/** Whether a pro-tagged feature is usable in the current plan. */
-export const canUse = (_f: ProFeature): boolean => IS_PRO;
+let currentPlan: "free" | "pro" = "free";
+
+export const setPlan = (plan: "free" | "pro" | undefined) => {
+  currentPlan = plan === "pro" ? "pro" : "free";
+};
+export const isPro = (): boolean => currentPlan === "pro";
+
+/** Whether a Pro-tagged feature is usable in the current plan. */
+export const canUse = (_f: ProFeature): boolean => currentPlan === "pro";

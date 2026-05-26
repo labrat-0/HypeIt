@@ -755,9 +755,31 @@ async function drawIsolate(
   canvas.add(card);
 }
 
+// Stamp a subtle bottom-right watermark onto a PNG data URL (free-tier exports).
+async function watermarkDataUrl(url: string, text = "Made with HypeIt"): Promise<string> {
+  const img = await loadBitmap(url);
+  const c = document.createElement("canvas");
+  c.width = img.width;
+  c.height = img.height;
+  const ctx = c.getContext("2d");
+  if (!ctx) return url;
+  ctx.drawImage(img, 0, 0);
+  const pad = Math.round(img.width * 0.02);
+  const fs = Math.round(img.width * 0.022);
+  ctx.font = `600 ${fs}px system-ui, -apple-system, sans-serif`;
+  ctx.textAlign = "right";
+  ctx.textBaseline = "bottom";
+  ctx.fillStyle = "rgba(0,0,0,0.4)";
+  ctx.fillText(text, img.width - pad + 1, img.height - pad + 1);
+  ctx.fillStyle = "rgba(255,255,255,0.9)";
+  ctx.fillText(text, img.width - pad, img.height - pad);
+  return c.toDataURL("image/png");
+}
+
 /** Export the current canvas as a retina PNG and trigger a local download. */
-export function exportPng(canvas: Canvas, filename: string): void {
-  const url = canvas.toDataURL({ format: "png", multiplier: 2 });
+export async function exportPng(canvas: Canvas, filename: string, watermark = false): Promise<void> {
+  let url = canvas.toDataURL({ format: "png", multiplier: 2 });
+  if (watermark) url = await watermarkDataUrl(url);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
@@ -765,8 +787,9 @@ export function exportPng(canvas: Canvas, filename: string): void {
 }
 
 /** The current canvas as a retina PNG File — for the Web Share API. */
-export async function exportFile(canvas: Canvas, filename: string): Promise<File> {
-  const url = canvas.toDataURL({ format: "png", multiplier: 2 });
+export async function exportFile(canvas: Canvas, filename: string, watermark = false): Promise<File> {
+  let url = canvas.toDataURL({ format: "png", multiplier: 2 });
+  if (watermark) url = await watermarkDataUrl(url);
   const blob = await (await fetch(url)).blob();
   return new File([blob], filename, { type: "image/png" });
 }
