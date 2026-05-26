@@ -27,31 +27,27 @@ export function ShareBar({ canvas, title, host }: { canvas: Canvas | null; title
   const filename = `hypeit-${host}.png`;
   const text = title ? `${title} — made with HypeIt` : "Made with HypeIt";
 
-  // Claim one export from the server gate. Returns whether to watermark (free),
-  // or null when refused (after flashing the reason: sign in / upgrade).
-  async function claim(): Promise<{ watermark: boolean } | null> {
+  // Claim an export from the server gate (Pro-only). True = allowed; false after
+  // flashing the deny reason (sign in / upgrade).
+  async function claim(): Promise<boolean> {
     try {
-      const { plan } = await claimExport();
-      return { watermark: plan !== "pro" };
+      await claimExport();
+      return true;
     } catch (e) {
       flash(e instanceof ExportDenied ? e.message : "Export failed — try again.");
-      return null;
+      return false;
     }
   }
 
   async function download() {
-    if (!canvas) return;
-    const g = await claim();
-    if (!g) return;
-    await exportPng(canvas, filename, g.watermark);
+    if (!canvas || !(await claim())) return;
+    exportPng(canvas, filename);
   }
 
   async function nativeShare() {
-    if (!canvas) return;
-    const g = await claim();
-    if (!g) return;
+    if (!canvas || !(await claim())) return;
     try {
-      const file = await exportFile(canvas, filename, g.watermark);
+      const file = await exportFile(canvas, filename);
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title: "HypeIt", text });
         return;
@@ -59,16 +55,14 @@ export function ShareBar({ canvas, title, host }: { canvas: Canvas | null; title
     } catch {
       /* user cancelled or unsupported — fall through to download */
     }
-    await exportPng(canvas, filename, g.watermark);
+    exportPng(canvas, filename);
     flash("native share unavailable — PNG downloaded instead");
   }
 
   // Intent links can't carry the image; download it so the user can attach.
   async function intent(url: string, label: string) {
-    if (!canvas) return;
-    const g = await claim();
-    if (!g) return;
-    await exportPng(canvas, filename, g.watermark);
+    if (!canvas || !(await claim())) return;
+    exportPng(canvas, filename);
     window.open(url, "_blank", "noopener,noreferrer");
     flash(`PNG downloaded — attach it in ${label}`);
   }

@@ -481,6 +481,7 @@ export default function App() {
     const common = {
       colors, title, logo, logoPos, titleShadow, platform, crop,
       background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset, hypeLayers,
+      watermark: account?.plan !== "pro", // free + signed-out get the tiled mark
     };
     if (isCombined) {
       const gridItems = captures.map((c, i) => {
@@ -502,7 +503,7 @@ export default function App() {
         if (run !== renderRun.current && studio.current && latestRender.current) renderMockup(studio.current, latestRender.current);
       });
     }
-  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset, hypeLayers]);
+  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan]);
 
   // Live background-motion preview: animate the overlay canvas over the static
   // Fabric mockup, reusing the exact draw fn the GIF export uses so they match.

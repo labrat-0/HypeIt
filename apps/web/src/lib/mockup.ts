@@ -2,7 +2,7 @@
 // screenshot on a gradient background, sized to a target platform aspect. All
 // compositing is client-side; export is a local canvas->PNG download.
 
-import { Canvas, Rect, FabricImage, Gradient, Textbox, Shadow, Circle, filters } from "fabric";
+import { Canvas, Rect, FabricImage, Gradient, Textbox, Shadow, Circle, Pattern, filters } from "fabric";
 import { GIFEncoder, quantize, applyPalette } from "gifenc";
 
 // Target platforms. Beyond dimensions, each carries layout tuning so the output
@@ -72,6 +72,7 @@ export interface MockupOptions {
   screenshots?: string[]; // 2-4 shots → grid layout (overrides single `screenshot`)
   gridItems?: { screenshot: string; frame: FrameKind }[]; // 2-4 framed shots for combined layouts
   hypeLayers?: HypeLayer[];
+  watermark?: boolean; // free/signed-out: tile a diagonal "HypeIt" mark over the output
 }
 
 const BEZEL = "#0a0a0a";
@@ -175,7 +176,35 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   }
 
   drawHypeLayers(canvas, opts.hypeLayers ?? [], W, H);
+
+  // Free/signed-out: tile a diagonal "HypeIt" mark over everything (top layer)
+  // so the preview — and any screenshot of it — is watermarked. Pro is clean.
+  if (opts.watermark) {
+    const wm = new Rect({ left: 0, top: 0, width: W, height: H, selectable: false, evented: false });
+    wm.set("fill", new Pattern({ source: makeWatermarkTile(), repeat: "repeat" }));
+    canvas.add(wm);
+  }
+
   canvas.renderAll();
+}
+
+// Repeating diagonal "HypeIt" tile used as a watermark pattern over free output.
+function makeWatermarkTile(): HTMLCanvasElement {
+  const tile = document.createElement("canvas");
+  tile.width = 360;
+  tile.height = 220;
+  const ctx = tile.getContext("2d");
+  if (!ctx) return tile;
+  ctx.translate(tile.width / 2, tile.height / 2);
+  ctx.rotate((-28 * Math.PI) / 180);
+  ctx.font = "700 40px system-ui, -apple-system, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(0,0,0,0.13)";
+  ctx.fillText("HypeIt", 1.5, 1.5);
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillText("HypeIt", 0, 0);
+  return tile;
 }
 
 function addLayerText(canvas: Canvas, text: string, left: number, top: number, options: Partial<ConstructorParameters<typeof Textbox>[1]>) {
@@ -755,31 +784,10 @@ async function drawIsolate(
   canvas.add(card);
 }
 
-// Stamp a subtle bottom-right watermark onto a PNG data URL (free-tier exports).
-async function watermarkDataUrl(url: string, text = "Made with HypeIt"): Promise<string> {
-  const img = await loadBitmap(url);
-  const c = document.createElement("canvas");
-  c.width = img.width;
-  c.height = img.height;
-  const ctx = c.getContext("2d");
-  if (!ctx) return url;
-  ctx.drawImage(img, 0, 0);
-  const pad = Math.round(img.width * 0.02);
-  const fs = Math.round(img.width * 0.022);
-  ctx.font = `600 ${fs}px system-ui, -apple-system, sans-serif`;
-  ctx.textAlign = "right";
-  ctx.textBaseline = "bottom";
-  ctx.fillStyle = "rgba(0,0,0,0.4)";
-  ctx.fillText(text, img.width - pad + 1, img.height - pad + 1);
-  ctx.fillStyle = "rgba(255,255,255,0.9)";
-  ctx.fillText(text, img.width - pad, img.height - pad);
-  return c.toDataURL("image/png");
-}
-
-/** Export the current canvas as a retina PNG and trigger a local download. */
-export async function exportPng(canvas: Canvas, filename: string, watermark = false): Promise<void> {
-  let url = canvas.toDataURL({ format: "png", multiplier: 2 });
-  if (watermark) url = await watermarkDataUrl(url);
+/** Export the current canvas as a retina PNG and trigger a local download.
+ * Exports are Pro-only and the canvas is already clean (no watermark layer). */
+export function exportPng(canvas: Canvas, filename: string): void {
+  const url = canvas.toDataURL({ format: "png", multiplier: 2 });
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
@@ -787,9 +795,8 @@ export async function exportPng(canvas: Canvas, filename: string, watermark = fa
 }
 
 /** The current canvas as a retina PNG File — for the Web Share API. */
-export async function exportFile(canvas: Canvas, filename: string, watermark = false): Promise<File> {
-  let url = canvas.toDataURL({ format: "png", multiplier: 2 });
-  if (watermark) url = await watermarkDataUrl(url);
+export async function exportFile(canvas: Canvas, filename: string): Promise<File> {
+  const url = canvas.toDataURL({ format: "png", multiplier: 2 });
   const blob = await (await fetch(url)).blob();
   return new File([blob], filename, { type: "image/png" });
 }
