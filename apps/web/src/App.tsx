@@ -150,14 +150,29 @@ function toHex(c: string): string {
   return "#" + m.slice(0, 3).map((n) => (+n).toString(16).padStart(2, "0")).join("");
 }
 
+const SECTION_COLORS = [
+  { bg: "bg-blue-950/60", border: "border-blue-700", text: "text-blue-300", hover: "hover:bg-blue-900/80" },
+  { bg: "bg-emerald-950/60", border: "border-emerald-700", text: "text-emerald-300", hover: "hover:bg-emerald-900/80" },
+  { bg: "bg-purple-950/60", border: "border-purple-700", text: "text-purple-300", hover: "hover:bg-purple-900/80" },
+  { bg: "bg-rose-950/60", border: "border-rose-700", text: "text-rose-300", hover: "hover:bg-rose-900/80" },
+  { bg: "bg-amber-950/60", border: "border-amber-700", text: "text-amber-300", hover: "hover:bg-amber-900/80" },
+  { bg: "bg-cyan-950/60", border: "border-cyan-700", text: "text-cyan-300", hover: "hover:bg-cyan-900/80" },
+  { bg: "bg-violet-950/60", border: "border-violet-700", text: "text-violet-300", hover: "hover:bg-violet-900/80" },
+  { bg: "bg-teal-950/60", border: "border-teal-700", text: "text-teal-300", hover: "hover:bg-teal-900/80" },
+];
+
+let sectionCounter = 0;
+
 function PanelSection({ title, children, defaultOpen = false }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
+  const color = SECTION_COLORS[sectionCounter % SECTION_COLORS.length];
+  sectionCounter++;
 
   return (
-    <details open={isOpen} onToggle={(e) => setIsOpen(e.currentTarget.open)} className="group rounded-xl border border-zinc-800 bg-zinc-950/50 shadow-sm shadow-black/20">
-      <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl bg-zinc-900/80 px-3 py-2.5 text-xs font-bold uppercase tracking-wide text-zinc-200 transition hover:bg-zinc-800 hover:text-white [&::-webkit-details-marker]:hidden">
+    <details open={isOpen} onToggle={(e) => setIsOpen(e.currentTarget.open)} className={`group rounded-xl border ${color.border} ${color.bg} shadow-sm shadow-black/20`}>
+      <summary className={`flex cursor-pointer list-none items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold uppercase tracking-wide ${color.text} transition ${color.hover} [&::-webkit-details-marker]:hidden`}>
         <span>{title}</span>
-        <span className="text-zinc-500 transition group-open:rotate-90">›</span>
+        <span className="opacity-60 transition group-open:rotate-90">›</span>
       </summary>
       <div className="space-y-3 border-t border-zinc-900 px-3 py-3">
         {children}
