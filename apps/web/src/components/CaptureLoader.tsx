@@ -58,7 +58,7 @@ export function CaptureLoader({ tick }: { tick: string }) {
 
         {tick && <p className="mt-3 text-[10px] uppercase tracking-widest text-zinc-600">status: {tick}</p>}
 
-        <p className="mt-4 border-t border-zinc-800 pt-3 text-[11px] leading-relaxed text-zinc-600">
+        <p className="mt-4 border-t border-amber-400/30 pt-3 text-[11px] leading-relaxed text-amber-400">
           # heavy sites can be slow or block bots. if a page errors, just HypeIt
           again — it usually works on a retry.
         </p>
