@@ -24,13 +24,8 @@ export function AuthBar({ account, onChange }: { account: Account | null; onChan
     }
   }
 
-  async function upgrade() {
-    setError("");
-    try {
-      window.location.href = await startCheckout();
-    } catch (e) {
-      setError(String((e as Error).message));
-    }
+  function upgrade() {
+    window.location.href = "/free-vs-pro.html";
   }
 
   if (account) {
