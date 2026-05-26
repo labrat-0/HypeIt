@@ -14,9 +14,9 @@ import cors from "cors";
 import { randomUUID } from "node:crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
-import { dbEnabled, migrate } from "./db.mjs";
+import { dbEnabled, migrate, query } from "./db.mjs";
 import { upsertUser, createMagicToken, consumeMagicToken, createSession, destroySession, sessionUser, sendMagicLink } from "./auth.mjs";
-import { billingEnabled, webhookEnabled, createCheckout, verifyWebhook, applySubscriptionEvent } from "./billing.mjs";
+import { billingEnabled, webhookEnabled, createCheckout, verifyWebhook, applySubscriptionEvent, isEmailWhitelisted } from "./billing.mjs";
 
 const PORT = process.env.PORT || 3000;
 const SCRAPER_URL = process.env.SCRAPER_URL || "http://localhost:8080";
@@ -110,6 +110,7 @@ app.post("/checkout", requireDb, async (req, res) => {
     const user = await sessionUser(req);
     if (!user) return res.status(401).json({ error: "not signed in" });
     if (user.plan === "pro") return res.status(409).json({ error: "already pro" });
+    if (!isEmailWhitelisted(user.email)) return res.status(403).json({ error: "pro access not available yet" });
     const url = await createCheckout(user, `${WEB_BASE}/studio?upgraded=1`);
     res.json({ url });
   } catch (err) {
@@ -126,7 +127,13 @@ app.post("/webhooks/dodo", requireDb, async (req, res) => {
   try {
     const event = req.body;
     if (typeof event?.type === "string" && event.type.startsWith("subscription.")) {
-      await applySubscriptionEvent(event);
+      const userId = event?.data?.metadata?.user_id;
+      let userEmail = null;
+      if (userId) {
+        const { rows } = await query(`SELECT email FROM users WHERE id = $1`, [userId]);
+        userEmail = rows[0]?.email;
+      }
+      await applySubscriptionEvent(event, userEmail);
     }
     res.json({ ok: true });
   } catch (err) {
