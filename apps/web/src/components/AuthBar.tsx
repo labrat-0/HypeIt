@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { requestMagic, logout, type Account } from "../lib/auth";
+import { requestMagic, startCheckout, logout, type Account } from "../lib/auth";
 
 // Compact header auth control. Signed out: a "Sign in" button that expands an
 // email field and requests a magic link. Signed in: email + plan chip + sign out.
@@ -24,9 +24,23 @@ export function AuthBar({ account, onChange }: { account: Account | null; onChan
     }
   }
 
+  async function upgrade() {
+    setError("");
+    try {
+      window.location.href = await startCheckout();
+    } catch (e) {
+      setError(String((e as Error).message));
+    }
+  }
+
   if (account) {
     return (
       <div className="flex items-center gap-2 text-xs">
+        {account.plan === "free" && (
+          <button onClick={upgrade} className="rounded bg-amber-400/90 px-2 py-0.5 font-bold uppercase tracking-wide text-amber-950 transition hover:bg-amber-300">
+            Upgrade
+          </button>
+        )}
         <span className={`rounded px-1.5 py-0.5 font-bold uppercase tracking-wide ${account.plan === "pro" ? "bg-amber-400/90 text-amber-950" : "bg-zinc-800 text-zinc-400"}`}>
           {account.plan}
         </span>

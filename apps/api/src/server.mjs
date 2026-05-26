@@ -16,6 +16,7 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import { dbEnabled, migrate } from "./db.mjs";
 import { upsertUser, createMagicToken, consumeMagicToken, createSession, destroySession, sessionUser, sendMagicLink } from "./auth.mjs";
+import { billingEnabled, webhookEnabled, createCheckout, verifyWebhook, applySubscriptionEvent } from "./billing.mjs";
 
 const PORT = process.env.PORT || 3000;
 const SCRAPER_URL = process.env.SCRAPER_URL || "http://localhost:8080";
@@ -32,7 +33,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const app = express();
 app.use(cors({ origin: ORIGINS }));
-app.use(express.json({ limit: "16kb" }));
+// Keep the raw body around so the Dodo webhook route can verify its signature
+// (Standard Webhooks signs the exact bytes, not the re-serialized JSON).
+app.use(express.json({ limit: "16kb", verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
 // Auth endpoints require Postgres; without DATABASE_URL the surface is disabled.
 function requireDb(_req, res, next) {
@@ -95,6 +98,40 @@ app.get("/me", requireDb, async (req, res) => {
     res.json({ email: user.email, plan: user.plan });
   } catch (err) {
     res.status(500).json({ error: String(err.message || err) });
+  }
+});
+
+// ---- Billing (Dodo checkout + webhook) ----
+
+// Start an upgrade: create a Dodo checkout session for the signed-in user.
+app.post("/checkout", requireDb, async (req, res) => {
+  if (!billingEnabled) return res.status(503).json({ error: "billing not configured" });
+  try {
+    const user = await sessionUser(req);
+    if (!user) return res.status(401).json({ error: "not signed in" });
+    if (user.plan === "pro") return res.status(409).json({ error: "already pro" });
+    const url = await createCheckout(user, `${WEB_BASE}/studio?upgraded=1`);
+    res.json({ url });
+  } catch (err) {
+    res.status(502).json({ error: String(err.message || err) });
+  }
+});
+
+// Dodo webhook receiver. Verifies the Standard Webhooks signature against the
+// raw body, then syncs subscription state. 400 on bad signature; otherwise 2xx
+// so Dodo doesn't retry handled events.
+app.post("/webhooks/dodo", requireDb, async (req, res) => {
+  if (!webhookEnabled) return res.status(503).json({ error: "webhook not configured" });
+  if (!verifyWebhook(req.rawBody, req.headers)) return res.status(400).json({ error: "bad signature" });
+  try {
+    const event = req.body;
+    if (typeof event?.type === "string" && event.type.startsWith("subscription.")) {
+      await applySubscriptionEvent(event);
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("dodo webhook:", err.message || err);
+    res.status(500).json({ error: "webhook error" });
   }
 });
 

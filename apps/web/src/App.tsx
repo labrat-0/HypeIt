@@ -433,6 +433,16 @@ export default function App() {
         .then(setAccount)
         .catch(() => {})
         .finally(() => window.history.replaceState({}, "", "/studio"));
+    } else if (params.get("upgraded")) {
+      // Returned from checkout. The subscription webhook is async, so poll /me
+      // a few times until the plan flips to pro (or give up, showing current).
+      window.history.replaceState({}, "", "/studio");
+      let tries = 0;
+      const poll = () => fetchMe().then((a) => {
+        setAccount(a);
+        if (a?.plan !== "pro" && ++tries < 5) setTimeout(poll, 2000);
+      }).catch(() => {});
+      poll();
     } else {
       fetchMe().then(setAccount).catch(() => {});
     }
