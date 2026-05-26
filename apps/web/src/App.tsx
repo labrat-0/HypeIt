@@ -659,12 +659,12 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Header */}
-      <header className="border-b border-zinc-800 px-4 py-4 sticky top-0 bg-zinc-950/95 backdrop-blur z-40">
-        <div className="max-w-[90rem] mx-auto relative flex items-center justify-center lg:justify-between">
-          <button onClick={refreshStudio} className="text-3xl font-semibold tracking-tight text-center transition hover:text-white" title="Refresh HypeIt">
+      <header className="border-b border-zinc-800 px-4 py-3 lg:py-4 sticky top-0 bg-zinc-950/95 backdrop-blur z-40">
+        <div className="max-w-[90rem] mx-auto flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 lg:gap-0">
+          <button onClick={refreshStudio} className="text-2xl lg:text-3xl font-semibold tracking-tight lg:text-center transition hover:text-white" title="Refresh HypeIt">
             Hype<span className="text-zinc-500">It</span>
           </button>
-          <div className="absolute right-0 flex items-center gap-2 lg:static">
+          <div className="flex items-center gap-2 justify-between lg:justify-end">
             <AuthBar account={account} onChange={setAccount} />
             <button onClick={refreshStudio} className="rounded-md border border-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100">
               Refresh

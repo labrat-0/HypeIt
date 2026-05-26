@@ -35,17 +35,17 @@ export function AuthBar({ account, onChange }: { account: Account | null; onChan
 
   if (account) {
     return (
-      <div className="flex items-center gap-2 text-xs">
+      <div className="flex items-center gap-1 sm:gap-2 text-[11px] sm:text-xs flex-wrap justify-end">
         {account.plan === "free" && (
-          <button onClick={upgrade} className="rounded bg-amber-400/90 px-2 py-0.5 font-bold uppercase tracking-wide text-amber-950 transition hover:bg-amber-300">
+          <button onClick={upgrade} className="rounded bg-amber-400/90 px-1.5 sm:px-2 py-0.5 font-bold uppercase tracking-wide text-amber-950 transition hover:bg-amber-300 text-[10px] sm:text-xs whitespace-nowrap">
             Upgrade
           </button>
         )}
-        <span className={`rounded px-1.5 py-0.5 font-bold uppercase tracking-wide ${account.plan === "pro" ? "bg-amber-400/90 text-amber-950" : "bg-zinc-800 text-zinc-400"}`}>
+        <span className={`rounded px-1 sm:px-1.5 py-0.5 font-bold uppercase tracking-wide text-[10px] sm:text-xs ${account.plan === "pro" ? "bg-amber-400/90 text-amber-950" : "bg-zinc-800 text-zinc-400"}`}>
           {account.plan}
         </span>
-        <span className="hidden sm:inline max-w-[140px] truncate text-zinc-400" title={account.email}>{account.email}</span>
-        <button onClick={() => { logout(); onChange(null); }} className="rounded border border-zinc-800 px-2 py-1 text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100">
+        <span className="hidden sm:inline max-w-[120px] truncate text-zinc-400" title={account.email}>{account.email}</span>
+        <button onClick={() => { logout(); onChange(null); }} className="rounded border border-zinc-800 px-1.5 sm:px-2 py-0.5 sm:py-1 text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100 text-[10px] sm:text-xs whitespace-nowrap">
           Sign out
         </button>
       </div>
@@ -54,7 +54,7 @@ export function AuthBar({ account, onChange }: { account: Account | null; onChan
 
   if (!open) {
     return (
-      <button onClick={() => setOpen(true)} className="rounded-md border border-zinc-700 px-2.5 py-1 text-xs font-semibold text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-900">
+      <button onClick={() => setOpen(true)} className="rounded-md border border-zinc-700 px-2 sm:px-2.5 py-0.5 sm:py-1 text-[10px] sm:text-xs font-semibold text-zinc-200 transition hover:border-zinc-500 hover:bg-zinc-900 whitespace-nowrap">
         Sign in
       </button>
     );
