@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { requestMagic, startCheckout, logout, syncBilling, fetchMe, type Account } from "../lib/auth";
+import { requestMagic, logout, syncBilling, fetchMe, type Account } from "../lib/auth";
 
 // Compact header auth control. Signed out: a "Sign in" button that expands an
 // email field and requests a magic link. Signed in: email + plan chip + sign out.

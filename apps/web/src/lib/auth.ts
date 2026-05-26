@@ -52,15 +52,6 @@ export async function fetchMe(): Promise<Account | null> {
   return res.json();
 }
 
-/** Create a Dodo checkout session for the signed-in user; returns the URL. */
-export async function startCheckout(): Promise<string> {
-  const d = await body(await fetch(`${API}/checkout`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${getToken()}` },
-  }));
-  return d.url;
-}
-
 /** Reconcile the signed-in user against Dodo by email and grant Pro if a paid
  * subscription exists. Self-heals missed webhooks / direct payment-link buys.
  * Returns the resulting plan, or null on failure. */
