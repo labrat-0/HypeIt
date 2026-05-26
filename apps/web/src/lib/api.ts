@@ -46,29 +46,47 @@ function friendlyCaptureError(message: string): string {
   return message;
 }
 
-/** Submit a URL, poll until the capture is done, resolve the result. */
+// Submit a URL and poll until the job settles. The scraper's "busy" (429) is
+// surfaced by the API as a job error (the POST is fire-and-forget, always 202),
+// so transient queue-saturation shows up here as job.error === "busy".
+async function captureOnce(url: string, onTick?: (s: string) => void): Promise<CaptureResult> {
+  const { id } = await json(
+    await fetch(`${API}/captures`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    })
+  );
+
+  // Poll up to ~4.5 minutes. Multi-URL batches sit behind a serial scraper
+  // queue (~45s/job), especially while a cold Fly machine starts Chromium.
+  for (let i = 0; i < 140; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const job = await json(await fetch(`${API}/captures/${id}`));
+    onTick?.(job.status);
+    if (job.status === "done") return job.result as CaptureResult;
+    if (job.status === "error") throw new Error(job.error || "capture failed");
+  }
+  throw new Error("capture timed out");
+}
+
+/** Submit a URL, poll until the capture is done, resolve the result. Retries
+ * once on a transient "busy" — the serial scraper queue can briefly saturate
+ * when a multi-URL batch lands at once. */
 export async function capture(url: string, onTick?: (s: string) => void): Promise<CaptureResult> {
   try {
-    const { id } = await json(
-      await fetch(`${API}/captures`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
-      })
-    );
-
-    // Poll up to ~3 minutes. Multi-URL batches can sit behind scraper queue
-    // work, especially while a cold Fly machine starts Chromium.
-    for (let i = 0; i < 90; i++) {
-      await new Promise((r) => setTimeout(r, 2000));
-      const job = await json(await fetch(`${API}/captures/${id}`));
-      onTick?.(job.status);
-      if (job.status === "done") return job.result as CaptureResult;
-      if (job.status === "error") throw new Error(job.error || "capture failed");
-    }
-    throw new Error("capture timed out");
+    return await captureOnce(url, onTick);
   } catch (err) {
-    throw new Error(friendlyCaptureError(String((err as Error).message || err)));
+    const msg = String((err as Error).message || err);
+    if (/\bbusy\b/i.test(msg)) {
+      await new Promise((r) => setTimeout(r, 3000));
+      try {
+        return await captureOnce(url, onTick);
+      } catch (err2) {
+        throw new Error(friendlyCaptureError(String((err2 as Error).message || err2)));
+      }
+    }
+    throw new Error(friendlyCaptureError(msg));
   }
 }
 

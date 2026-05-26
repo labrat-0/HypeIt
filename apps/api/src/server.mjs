@@ -162,7 +162,7 @@ app.post("/captures", async (req, res) => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url }),
-        signal: AbortSignal.timeout(150_000), // cold scraper wake + queued multi-URL batches
+        signal: AbortSignal.timeout(240_000), // cold scraper wake + queued multi-URL batches (serial scraper, ~45s/job)
       });
       const body = await r.json();
       if (!r.ok) throw new Error(body.error || `scraper ${r.status}`);
