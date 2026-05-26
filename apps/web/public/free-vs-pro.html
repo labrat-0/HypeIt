@@ -154,10 +154,7 @@
 
   <div class="cta">
     <div class="pitch">Stop posting watermarked screenshots. <span>Make every launch look funded.</span></div>
-    <div style="text-align: center; padding: 16px; background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 12px; color: #fbbf24; font-weight: 700; font-size: 14px;">
-      Subscriptions starting in June
-    </div>
-    <button class="pill" disabled style="opacity: 0.5; cursor: not-allowed;">Go Pro — $11/mo<small>hypeit.ratlabs.tech</small></button>
+    <button id="checkoutBtn" class="pill" onclick="startCheckout()">Go Pro — $11/mo<small>hypeit.ratlabs.tech</small></button>
   </div>
 
   <div class="foot">
@@ -169,18 +166,22 @@
 
 <script>
 async function startCheckout() {
+  const token = localStorage.getItem('hypeit-token');
+  if (!token) {
+    alert('Sign in at hypeit.ratlabs.tech first, then upgrade from the header.');
+    return;
+  }
   const btn = document.getElementById('checkoutBtn');
   btn.disabled = true;
   btn.textContent = 'Loading checkout…';
   try {
-    const token = localStorage.getItem('hypeit-token');
-    const res = await fetch('/api/checkout', {
+    const res = await fetch('https://hypeit-api.fly.dev/checkout', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${token}` }
     });
     const data = await res.json();
     if (data.url) window.location.href = data.url;
-    else if (data.error) alert(data.error);
+    else { alert(data.error || 'Checkout error'); btn.disabled = false; btn.textContent = 'Go Pro — $11/mo'; }
   } catch (e) {
     alert('Checkout failed: ' + (e.message || e));
     btn.disabled = false;

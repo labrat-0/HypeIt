@@ -12,14 +12,9 @@ const DODO_BASE = process.env.DODO_BASE_URL || "https://test.dodopayments.com";
 const API_KEY = process.env.DODO_API_KEY;
 const PRODUCT_ID = process.env.DODO_PRODUCT_ID;
 const WEBHOOK_SECRET = process.env.DODO_WEBHOOK_SECRET;
-const PRO_WHITELIST = (process.env.PRO_WHITELIST || "test_@ratbyte.dev").split(",").map(e => e.trim().toLowerCase());
 
 export const billingEnabled = Boolean(API_KEY && PRODUCT_ID);
 export const webhookEnabled = Boolean(WEBHOOK_SECRET);
-
-export function isEmailWhitelisted(email) {
-  return PRO_WHITELIST.includes(email.trim().toLowerCase());
-}
 
 // Create a hosted checkout session for a user. metadata.user_id lets the webhook
 // map the resulting subscription back to our user. Returns the checkout URL.
@@ -62,7 +57,6 @@ const ACTIVE = new Set(["subscription.active", "subscription.renewed"]);
 const ENDED = new Set(["subscription.cancelled", "subscription.expired", "subscription.failed"]);
 
 // Sync a subscription webhook to the subscriptions row, keyed by metadata.user_id.
-// Only allows pro activation for whitelisted emails.
 export async function applySubscriptionEvent(event, userEmail) {
   const data = event?.data || {};
   const userId = data.metadata?.user_id;
@@ -70,8 +64,7 @@ export async function applySubscriptionEvent(event, userEmail) {
 
   let status;
   if (ACTIVE.has(event.type)) {
-    // Only activate pro for whitelisted emails; others get cancelled
-    status = userEmail && isEmailWhitelisted(userEmail) ? "active" : "cancelled";
+    status = "active";
   } else if (ENDED.has(event.type)) {
     status = "cancelled";
   } else if (event.type === "subscription.on_hold") {
