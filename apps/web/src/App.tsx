@@ -7,6 +7,8 @@ import { SelectionOverlay } from "./components/SelectionOverlay";
 import { CaptureLoader } from "./components/CaptureLoader";
 import { ShareBar } from "./components/ShareBar";
 import { LooksCarousel, type LookItem } from "./components/LooksCarousel";
+import { AuthBar } from "./components/AuthBar";
+import { fetchMe, verifyMagic, type Account } from "./lib/auth";
 import { canUse } from "./lib/plan";
 
 type Status = "idle" | "capturing" | "ready" | "error";
@@ -205,6 +207,7 @@ export default function App() {
   const [bgMotion, setBgMotion] = useState<BgMotion>("none");
   const [bgMotionIntensity, setBgMotionIntensity] = useState(0.6);
   const [activeLook, setActiveLook] = useState<string | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
   const [exportingGif, setExportingGif] = useState(false);
   const [showUrlPanel, setShowUrlPanel] = useState(true);
   const [hypeLayers, setHypeLayers] = useState<HypeLayer[]>([]);
@@ -420,6 +423,21 @@ export default function App() {
     };
   }, []);
 
+  // Auth on load: consume a magic-link ?token (then clean the URL), otherwise
+  // resolve any stored session. Failures fall back to signed-out (no throw).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get("token");
+    if (token) {
+      verifyMagic(token)
+        .then(setAccount)
+        .catch(() => {})
+        .finally(() => window.history.replaceState({}, "", "/studio"));
+    } else {
+      fetchMe().then(setAccount).catch(() => {});
+    }
+  }, []);
+
   useEffect(() => {
     if (status !== "ready" || hypeLayers.length === 0) return;
     const a = anchors();
@@ -617,9 +635,12 @@ export default function App() {
           <button onClick={refreshStudio} className="text-3xl font-semibold tracking-tight text-center transition hover:text-white" title="Refresh HypeIt">
             Hype<span className="text-zinc-500">It</span>
           </button>
-          <button onClick={refreshStudio} className="absolute right-0 rounded-md border border-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100 lg:static">
-            Refresh
-          </button>
+          <div className="absolute right-0 flex items-center gap-2 lg:static">
+            <AuthBar account={account} onChange={setAccount} />
+            <button onClick={refreshStudio} className="rounded-md border border-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100">
+              Refresh
+            </button>
+          </div>
         </div>
       </header>
 
