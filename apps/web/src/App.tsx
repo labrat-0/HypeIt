@@ -430,7 +430,10 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const token = params.get("token");
     if (token) {
+      // verifyMagic returns plan "free"; refresh from /me for the true plan
+      // (a returning Pro user must not be shown free until reload).
       verifyMagic(token)
+        .then(() => fetchMe())
         .then(setAccount)
         .catch(() => {})
         .finally(() => window.history.replaceState({}, "", "/studio"));
