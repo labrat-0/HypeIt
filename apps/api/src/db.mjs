@@ -56,4 +56,11 @@ export async function migrate() {
       PRIMARY KEY (user_id, day)
     );
   `);
+  // Enable RLS with no policies. Supabase auto-exposes the public schema over
+  // PostgREST with a public anon key; without RLS those roles could read these
+  // tables. RLS-on + no-policy denies all PostgREST access; our connection uses
+  // the table-owner (postgres) role, which bypasses RLS, so the API is unaffected.
+  for (const t of ["users", "magic_tokens", "sessions", "subscriptions", "export_usage"]) {
+    await query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
+  }
 }
