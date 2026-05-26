@@ -211,7 +211,7 @@ export default function App() {
   const [background, setBackground] = useState<BgStyle>("gradient");
   const [deviceShadow, setDeviceShadow] = useState(1);
   const [zoom, setZoom] = useState(1);
-  const [titlePos, setTitlePos] = useState<"top" | "bottom">("top");
+  const [titlePos, setTitlePos] = useState<"top" | "bottom">("bottom");
   const [titleFont, setTitleFont] = useState<TitleFont>("mono");
   const [titleColor, setTitleColor] = useState("#fafafa");
   const [animationEffect, setAnimationEffect] = useState<AnimationEffect>("float");
@@ -268,7 +268,7 @@ export default function App() {
       headline: { x: 0.5, y: 0.09, size: 0.58 },
       badge: { x: 0.19, y: 0.12, size: 0.72 },
       price: { x: 0.82, y: 0.12, size: 0.78 },
-      cta: { x: 0.5, y: 0.91, size: 0.78 },
+      cta: { x: 0.5, y: 0.84, size: 0.78 },
       arrow: { x: 0.82, y: 0.84, size: 0.74 },
       emoji: { x: 0.13, y: 0.87, size: 0.74 },
     };
@@ -276,7 +276,7 @@ export default function App() {
       headline: { x: 0.5, y: 0.12, size: 0.68 },
       badge: { x: 0.18, y: 0.2, size: 0.74 },
       price: { x: 0.82, y: 0.2, size: 0.82 },
-      cta: { x: 0.78, y: 0.84, size: 0.82 },
+      cta: { x: 0.78, y: 0.78, size: 0.82 },
       arrow: { x: 0.28, y: 0.34, size: 0.82 },
       emoji: { x: 0.18, y: 0.78, size: 0.78 },
     };
@@ -284,7 +284,7 @@ export default function App() {
       headline: { x: 0.5, y: 0.12, size: 0.7 },
       badge: { x: 0.21, y: 0.22, size: 0.76 },
       price: { x: 0.78, y: 0.22, size: 0.82 },
-      cta: { x: 0.76, y: 0.82, size: 0.84 },
+      cta: { x: 0.76, y: 0.76, size: 0.84 },
       arrow: { x: 0.31, y: 0.32, size: 0.82 },
       emoji: { x: 0.19, y: 0.76, size: 0.78 },
     };
@@ -292,7 +292,7 @@ export default function App() {
       headline: { x: 0.5, y: 0.11, size: 0.56 },
       badge: { x: 0.24, y: 0.17, size: 0.62 },
       price: { x: 0.78, y: 0.18, size: 0.68 },
-      cta: { x: 0.5, y: 0.88, size: 0.72 },
+      cta: { x: 0.5, y: 0.80, size: 0.72 },
       arrow: { x: 0.3, y: 0.34, size: 0.86 },
       emoji: { x: 0.18, y: 0.78, size: 0.68 },
     };
