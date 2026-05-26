@@ -752,7 +752,18 @@ export default function App() {
           </div>
         </div>
         </details>
-        {status === "error" && <p className="text-red-400 text-xs mt-3 max-w-[90rem] mx-auto">⚠ {error}</p>}
+        {(status === "error" || (status === "ready" && error)) && (
+          <div className="mt-3 max-w-[90rem] mx-auto flex items-start gap-3 flex-wrap">
+            <p className="text-red-400 text-xs flex-1 min-w-[12rem]">⚠ {error}</p>
+            <button
+              onClick={() => onCapture()}
+              className="rounded-md border border-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100 whitespace-nowrap"
+              title="Re-run the capture without losing your URLs"
+            >
+              ↻ Re-HypeIt
+            </button>
+          </div>
+        )}
         {proNote && <p className="text-amber-400 text-xs mt-3 max-w-[90rem] mx-auto">⚡ {proNote}</p>}
       </div>
 
