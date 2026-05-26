@@ -56,11 +56,29 @@ export function verifyWebhook(rawBody, headers) {
 const ACTIVE = new Set(["subscription.active", "subscription.renewed"]);
 const ENDED = new Set(["subscription.cancelled", "subscription.expired", "subscription.failed"]);
 
-// Sync a subscription webhook to the subscriptions row, keyed by metadata.user_id.
-export async function applySubscriptionEvent(event, userEmail) {
+// Upsert the subscriptions row for a user. Single writer used by both the
+// webhook and the email-reconcile path.
+export async function setSubscription(userId, { status, customerId, subscriptionId, periodEnd }) {
+  await query(
+    `INSERT INTO subscriptions
+       (user_id, status, plan, dodo_customer_id, dodo_subscription_id, current_period_end, updated_at)
+     VALUES ($1, $2, 'pro', $3, $4, $5, now())
+     ON CONFLICT (user_id) DO UPDATE SET
+       status               = EXCLUDED.status,
+       dodo_customer_id     = COALESCE(EXCLUDED.dodo_customer_id, subscriptions.dodo_customer_id),
+       dodo_subscription_id = COALESCE(EXCLUDED.dodo_subscription_id, subscriptions.dodo_subscription_id),
+       current_period_end   = EXCLUDED.current_period_end,
+       updated_at           = now()`,
+    [userId, status, customerId || null, subscriptionId || null, periodEnd || null]
+  );
+}
+
+// Sync a subscription webhook to the subscriptions row. userId is resolved by
+// the caller (metadata.user_id, or by customer email when metadata is absent —
+// direct payment-link checkouts carry no metadata).
+export async function applySubscriptionEvent(event, userId) {
+  if (!userId) return; // no user mapping — nothing to update
   const data = event?.data || {};
-  const userId = data.metadata?.user_id;
-  if (!userId) return; // not one of ours / no mapping
 
   let status;
   if (ACTIVE.has(event.type)) {
@@ -73,22 +91,40 @@ export async function applySubscriptionEvent(event, userEmail) {
     status = data.status || "none";
   }
 
-  await query(
-    `INSERT INTO subscriptions
-       (user_id, status, plan, dodo_customer_id, dodo_subscription_id, current_period_end, updated_at)
-     VALUES ($1, $2, 'pro', $3, $4, $5, now())
-     ON CONFLICT (user_id) DO UPDATE SET
-       status               = EXCLUDED.status,
-       dodo_customer_id     = COALESCE(EXCLUDED.dodo_customer_id, subscriptions.dodo_customer_id),
-       dodo_subscription_id = COALESCE(EXCLUDED.dodo_subscription_id, subscriptions.dodo_subscription_id),
-       current_period_end   = EXCLUDED.current_period_end,
-       updated_at           = now()`,
-    [
-      userId,
-      status,
-      data.customer?.customer_id || data.customer_id || null,
-      data.subscription_id || null,
-      data.next_billing_date || null,
-    ]
-  );
+  await setSubscription(userId, {
+    status,
+    customerId: data.customer?.customer_id || data.customer_id || null,
+    subscriptionId: data.subscription_id || null,
+    periodEnd: data.next_billing_date || null,
+  });
+}
+
+// Pull-based reconciliation: find an active Dodo subscription for an email and
+// return its details, or null. Email is the reliable key — direct payment-link
+// purchases never set metadata.user_id, so the webhook alone can't map them.
+export async function reconcileByEmail(email) {
+  if (!billingEnabled || !email) return null;
+  const auth = { headers: { Authorization: `Bearer ${API_KEY}` } };
+  const cRes = await fetch(`${DODO_BASE}/customers?email=${encodeURIComponent(email)}`, auth);
+  const cBody = await cRes.json().catch(() => ({}));
+  if (!cRes.ok) throw new Error(cBody.message || `dodo customers ${cRes.status}`);
+  const customers = cBody.items || cBody.data || [];
+
+  for (const c of customers) {
+    const cid = c.customer_id;
+    if (!cid) continue;
+    const sRes = await fetch(`${DODO_BASE}/subscriptions?customer_id=${encodeURIComponent(cid)}`, auth);
+    const sBody = await sRes.json().catch(() => ({}));
+    if (!sRes.ok) continue;
+    const subs = sBody.items || sBody.data || [];
+    const active = subs.find((s) => s.status === "active");
+    if (active) {
+      return {
+        customerId: cid,
+        subscriptionId: active.subscription_id || null,
+        periodEnd: active.next_billing_date || null,
+      };
+    }
+  }
+  return null;
 }

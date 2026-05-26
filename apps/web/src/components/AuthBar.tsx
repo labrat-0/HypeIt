@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { requestMagic, startCheckout, logout, type Account } from "../lib/auth";
+import { requestMagic, startCheckout, logout, syncBilling, fetchMe, type Account } from "../lib/auth";
 
 // Compact header auth control. Signed out: a "Sign in" button that expands an
 // email field and requests a magic link. Signed in: email + plan chip + sign out.
@@ -24,8 +24,18 @@ export function AuthBar({ account, onChange }: { account: Account | null; onChan
     }
   }
 
+  const [restoring, setRestoring] = useState(false);
+
   function upgrade() {
     window.location.href = "/free-vs-pro.html";
+  }
+
+  async function restore() {
+    setRestoring(true);
+    const plan = await syncBilling();
+    if (plan === "pro") onChange(await fetchMe());
+    else alert("No active subscription found for your email. If you just paid, give it a minute and try again.");
+    setRestoring(false);
   }
 
   if (account) {
@@ -34,6 +44,11 @@ export function AuthBar({ account, onChange }: { account: Account | null; onChan
         {account.plan === "free" && (
           <button onClick={upgrade} className="rounded bg-amber-400/90 px-1.5 sm:px-2 py-0.5 font-bold uppercase tracking-wide text-amber-950 transition hover:bg-amber-300 text-[10px] sm:text-xs whitespace-nowrap">
             Upgrade
+          </button>
+        )}
+        {account.plan === "free" && (
+          <button onClick={restore} disabled={restoring} className="rounded border border-zinc-700 px-1.5 sm:px-2 py-0.5 sm:py-1 text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-100 text-[10px] sm:text-xs whitespace-nowrap disabled:opacity-50" title="Already paid? Restore your Pro access">
+            {restoring ? "…" : "Restore"}
           </button>
         )}
         <span className={`rounded px-1 sm:px-1.5 py-0.5 font-bold uppercase tracking-wide text-[10px] sm:text-xs ${account.plan === "pro" ? "bg-amber-400/90 text-amber-950" : "bg-zinc-800 text-zinc-400"}`}>

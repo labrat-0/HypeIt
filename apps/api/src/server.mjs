@@ -16,7 +16,7 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import { dbEnabled, migrate, query } from "./db.mjs";
 import { upsertUser, createMagicToken, consumeMagicToken, createSession, destroySession, sessionUser, sendMagicLink } from "./auth.mjs";
-import { billingEnabled, webhookEnabled, createCheckout, verifyWebhook, applySubscriptionEvent } from "./billing.mjs";
+import { billingEnabled, webhookEnabled, createCheckout, verifyWebhook, applySubscriptionEvent, reconcileByEmail, setSubscription } from "./billing.mjs";
 
 const PORT = process.env.PORT || 3000;
 const SCRAPER_URL = process.env.SCRAPER_URL || "http://localhost:8080";
@@ -117,22 +117,43 @@ app.post("/checkout", requireDb, async (req, res) => {
   }
 });
 
+// Reconcile the signed-in user against Dodo by email and grant Pro if an active
+// subscription exists. Self-heals missed/raced webhooks and direct payment-link
+// purchases (which carry no metadata.user_id). Returns the resulting plan.
+app.post("/billing/sync", requireDb, async (req, res) => {
+  if (!billingEnabled) return res.status(503).json({ error: "billing not configured" });
+  try {
+    const user = await sessionUser(req);
+    if (!user) return res.status(401).json({ error: "not signed in" });
+    if (user.plan === "pro") return res.json({ plan: "pro", synced: false });
+    const sub = await reconcileByEmail(user.email);
+    if (!sub) return res.json({ plan: "free", synced: false });
+    await setSubscription(user.id, { status: "active", ...sub });
+    res.json({ plan: "pro", synced: true });
+  } catch (err) {
+    res.status(502).json({ error: String(err.message || err) });
+  }
+});
+
 // Dodo webhook receiver. Verifies the Standard Webhooks signature against the
 // raw body, then syncs subscription state. 400 on bad signature; otherwise 2xx
-// so Dodo doesn't retry handled events.
+// so Dodo doesn't retry handled events. User is resolved by metadata.user_id, or
+// by customer email when metadata is absent (direct payment-link checkouts).
 app.post("/webhooks/dodo", requireDb, async (req, res) => {
   if (!webhookEnabled) return res.status(503).json({ error: "webhook not configured" });
   if (!verifyWebhook(req.rawBody, req.headers)) return res.status(400).json({ error: "bad signature" });
   try {
     const event = req.body;
     if (typeof event?.type === "string" && event.type.startsWith("subscription.")) {
-      const userId = event?.data?.metadata?.user_id;
-      let userEmail = null;
-      if (userId) {
-        const { rows } = await query(`SELECT email FROM users WHERE id = $1`, [userId]);
-        userEmail = rows[0]?.email;
+      let userId = event?.data?.metadata?.user_id || null;
+      if (!userId) {
+        const email = event?.data?.customer?.email;
+        if (email) {
+          const { rows } = await query(`SELECT id FROM users WHERE lower(email) = lower($1)`, [email]);
+          userId = rows[0]?.id || null;
+        }
       }
-      await applySubscriptionEvent(event, userEmail);
+      await applySubscriptionEvent(event, userId);
     }
     res.json({ ok: true });
   } catch (err) {
