@@ -61,6 +61,25 @@ export async function startCheckout(): Promise<string> {
   return d.url;
 }
 
+/** Reconcile the signed-in user against Dodo by email and grant Pro if a paid
+ * subscription exists. Self-heals missed webhooks / direct payment-link buys.
+ * Returns the resulting plan, or null on failure. */
+export async function syncBilling(): Promise<"free" | "pro" | null> {
+  const t = getToken();
+  if (!t) return null;
+  try {
+    const res = await fetch(`${API}/billing/sync`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${t}` },
+    });
+    if (!res.ok) return null;
+    const d = await res.json();
+    return d.plan ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function logout(): Promise<void> {
   const t = getToken();
   if (t) await fetch(`${API}/auth/logout`, { method: "POST", headers: { Authorization: `Bearer ${t}` } }).catch(() => {});

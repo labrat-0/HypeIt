@@ -8,7 +8,7 @@ import { CaptureLoader } from "./components/CaptureLoader";
 import { ShareBar } from "./components/ShareBar";
 import { LooksCarousel, type LookItem } from "./components/LooksCarousel";
 import { AuthBar } from "./components/AuthBar";
-import { fetchMe, verifyMagic, type Account } from "./lib/auth";
+import { fetchMe, verifyMagic, syncBilling, type Account } from "./lib/auth";
 import { canUse, isPro, setPlan, type ProFeature } from "./lib/plan";
 
 type Status = "idle" | "capturing" | "ready" | "error";
@@ -449,6 +449,16 @@ export default function App() {
   // Auth on load: consume a magic-link ?token (then clean the URL), otherwise
   // resolve any stored session. Failures fall back to signed-out (no throw).
   useEffect(() => {
+    // If signed in but free, reconcile against Dodo by email once — self-heals
+    // paid users the webhook missed (direct payment-link buys carry no user_id).
+    const healIfFree = async (a: Account | null) => {
+      if (a && a.plan !== "pro") {
+        const plan = await syncBilling();
+        if (plan === "pro") return await fetchMe();
+      }
+      return a;
+    };
+
     const params = new URLSearchParams(window.location.search);
     const token = params.get("token");
     if (token) {
@@ -456,21 +466,24 @@ export default function App() {
       // (a returning Pro user must not be shown free until reload).
       verifyMagic(token)
         .then(() => fetchMe())
+        .then(healIfFree)
         .then(setAccount)
         .catch(() => {})
         .finally(() => window.history.replaceState({}, "", "/studio"));
     } else if (params.get("upgraded")) {
-      // Returned from checkout. The subscription webhook is async, so poll /me
-      // a few times until the plan flips to pro (or give up, showing current).
+      // Returned from checkout. Reconcile against Dodo a few times until the
+      // plan flips to pro (webhook may be async/missed; sync is the backstop).
       window.history.replaceState({}, "", "/studio");
       let tries = 0;
-      const poll = () => fetchMe().then((a) => {
+      const poll = async () => {
+        const plan = await syncBilling();
+        const a = await fetchMe();
         setAccount(a);
-        if (a?.plan !== "pro" && ++tries < 5) setTimeout(poll, 2000);
-      }).catch(() => {});
-      poll();
+        if (plan !== "pro" && a?.plan !== "pro" && ++tries < 5) setTimeout(poll, 2000);
+      };
+      poll().catch(() => {});
     } else {
-      fetchMe().then(setAccount).catch(() => {});
+      fetchMe().then(healIfFree).then(setAccount).catch(() => {});
     }
   }, []);
 
