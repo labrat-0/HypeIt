@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Canvas } from "fabric";
 import { capture, fetchFavicon, type CaptureResult } from "./lib/api";
-import { createStudio, renderMockup, exportGif, drawMotionBackground, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont, type AnimationEffect, type BgMotion, type HypeLayer, type HypeLayerKind } from "./lib/mockup";
+import { createStudio, renderMockup, exportGif, exportMp4, drawMotionBackground, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont, type AnimationEffect, type BgMotion, type HypeLayer, type HypeLayerKind } from "./lib/mockup";
 import { PRESETS, type Preset } from "./lib/presets";
 import { SelectionOverlay } from "./components/SelectionOverlay";
 import { CaptureLoader } from "./components/CaptureLoader";
@@ -230,6 +230,7 @@ export default function App() {
   const [activeLook, setActiveLook] = useState<string | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [exportingGif, setExportingGif] = useState(false);
+  const [exportingMp4, setExportingMp4] = useState(false);
   const [proNote, setProNote] = useState("");
   const [showUrlPanel, setShowUrlPanel] = useState(true);
   const [hypeLayers, setHypeLayers] = useState<HypeLayer[]>([]);
@@ -685,6 +686,19 @@ export default function App() {
       await exportGif(studio.current, `hypeit-${shareHost}-${animationEffect}.gif`, animationEffect, bgMotion, bgMotionIntensity, colors);
     } finally {
       setExportingGif(false);
+    }
+  }
+
+  async function onExportMp4() {
+    if (!studio.current || exportingMp4) return;
+    if (!isPro()) return flashPro("MP4 video export is a Pro feature — upgrade to unlock.");
+    setExportingMp4(true);
+    try {
+      await exportMp4(studio.current, `hypeit-${shareHost}-${bgMotion}.mp4`, bgMotion, bgMotionIntensity, colors);
+    } catch (e) {
+      flashPro(String((e as Error).message));
+    } finally {
+      setExportingMp4(false);
     }
   }
 
@@ -1223,6 +1237,9 @@ export default function App() {
           </div>
           <button onClick={onExportGif} disabled={!isReady || exportingGif} className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50">
             {exportingGif ? "Rendering GIF…" : isPro() ? "Export GIF" : "Export GIF — Pro"}
+          </button>
+          <button onClick={onExportMp4} disabled={!isReady || exportingMp4 || bgMotion === "none"} title={bgMotion === "none" ? "Pick a moving background first" : "Smooth MP4 of the moving background"} className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-100 transition hover:border-zinc-500 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50">
+            {exportingMp4 ? "Rendering MP4…" : isPro() ? "Export MP4" : "Export MP4 — Pro"}
           </button>
         </PanelSection>
 
