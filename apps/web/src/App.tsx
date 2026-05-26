@@ -73,18 +73,30 @@ const SOCIAL_LOGOS = [
     name: "Reddit",
     dataUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><circle cx="60" cy="60" r="60" fill="#ff4500"/><path fill="#fff" d="M96 58.5c0-5.5-4.5-10-10-10-2.6 0-5 1-6.8 2.7-4.7-3-11.1-4.9-18.2-5.2l3.1-14.7 10.2 2.2c.5 3.8 3.7 6.7 7.6 6.7 4.3 0 7.7-3.5 7.7-7.7s-3.5-7.7-7.7-7.7c-3 0-5.7 1.8-6.9 4.3l-12.4-2.6c-1.2-.3-2.3.5-2.6 1.7l-3.8 17.8c-7.2.3-13.8 2.1-18.6 5.2-1.8-1.7-4.2-2.7-6.8-2.7-5.5 0-10 4.5-10 10 0 4 2.4 7.5 5.8 9.1-.1.8-.2 1.6-.2 2.4 0 13.3 15.1 24.1 33.7 24.1S93.8 83.3 93.8 70c0-.8-.1-1.6-.2-2.4 3.9-1.4 6.4-4.9 6.4-9.1ZM41.8 65.7c0-3.4 2.8-6.1 6.1-6.1s6.1 2.8 6.1 6.1-2.8 6.1-6.1 6.1-6.1-2.8-6.1-6.1Zm33 17.4c-4.2 4.2-12.4 4.5-14.8 4.5s-10.6-.3-14.8-4.5c-.9-.9-.9-2.3 0-3.2.9-.9 2.3-.9 3.2 0 2.6 2.6 8.3 3.2 11.6 3.2s9-.6 11.6-3.2c.9-.9 2.3-.9 3.2 0 .9.9.9 2.3 0 3.2Zm-2.7-11.3c-3.4 0-6.1-2.8-6.1-6.1s2.8-6.1 6.1-6.1 6.1 2.8 6.1 6.1-2.7 6.1-6.1 6.1Z"/></svg>`),
   },
+  {
+    name: "WhatsApp",
+    dataUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#25D366"/><path fill="#fff" d="M16.6 13.2c-.27-.14-1.6-.79-1.85-.88-.25-.09-.43-.13-.6.14-.18.27-.7.88-.85 1.06-.16.18-.31.2-.58.07-.27-.14-1.14-.42-2.18-1.34-.8-.72-1.35-1.6-1.5-1.87-.16-.27-.02-.42.12-.55.12-.12.27-.32.4-.47.14-.16.18-.27.27-.45.09-.18.04-.34-.02-.47-.07-.14-.6-1.47-.83-2-.22-.53-.44-.46-.6-.46h-.52c-.18 0-.47.07-.72.34-.25.27-.95.92-.95 2.25s.97 2.61 1.11 2.79c.14.18 1.91 2.92 4.63 4.09.65.28 1.15.45 1.54.58.65.2 1.24.18 1.7.11.52-.08 1.6-.65 1.82-1.28.23-.63.23-1.18.16-1.28-.07-.11-.25-.18-.52-.31ZM12.05 21.5h-.01a9.4 9.4 0 0 1-4.79-1.31l-.34-.2-3.56.93.95-3.48-.22-.36a9.4 9.4 0 0 1-1.44-5 9.44 9.44 0 0 1 16.12-6.67 9.4 9.4 0 0 1 2.76 6.67 9.44 9.44 0 0 1-9.43 9.43Zm5.5-14.9a11.3 11.3 0 0 0-8-3.31C5.27 3.29.2 8.36.2 14.59c0 1.99.52 3.94 1.51 5.65L.1 26l5.99-1.57a11.3 11.3 0 0 0 5.41 1.38h.01c6.27 0 11.34-5.07 11.35-11.3a11.3 11.3 0 0 0-3.31-8Z"/></svg>`),
+  },
+  {
+    name: "Discord",
+    dataUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#5865F2"/><path fill="#fff" d="M18.4 6.55a14 14 0 0 0-3.5-1.08l-.17.34a13 13 0 0 1 3.1 1A8.9 8.9 0 0 0 12 5.8a8.9 8.9 0 0 0-5.83.99 13 13 0 0 1 3.1-1l-.17-.34a14 14 0 0 0-3.5 1.08C3.2 9.7 2.6 12.78 2.9 15.81a14.1 14.1 0 0 0 4.3 2.18l.5-.86a9.2 9.2 0 0 1-1.34-.64l.27-.21a10 10 0 0 0 8.64 0l.27.21c-.42.25-.87.46-1.34.64l.5.86a14 14 0 0 0 4.3-2.18c.36-3.51-.59-6.57-2.5-9.26ZM9.2 14.42c-.84 0-1.54-.78-1.54-1.73s.68-1.74 1.54-1.74 1.55.78 1.54 1.74c0 .95-.68 1.73-1.54 1.73Zm5.66 0c-.84 0-1.54-.78-1.54-1.73s.68-1.74 1.54-1.74 1.55.78 1.54 1.74c0 .95-.68 1.73-1.54 1.73Z"/></svg>`),
+  },
+  {
+    name: "Snapchat",
+    dataUrl: svgDataUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#FFFC00"/><path fill="#fff" stroke="#e6e300" stroke-width=".3" d="M12.1 3.79c.86 0 3.77.24 5.14 3.31.46 1.03.35 2.79.26 4.2l-.01.05c-.01.16-.02.3-.03.44.07.04.18.08.35.08.26-.01.57-.1.9-.26.14-.08.3-.09.4-.09.16 0 .31.02.44.08.39.13.64.41.64.73.01.39-.34.73-1.05 1.01-.08.03-.18.07-.3.1-.39.12-.99.31-1.16.7-.08.2-.05.46.1.76l.02.01c.05.12 1.32 3.01 4.15 3.48.22.04.38.23.36.44 0 .07-.01.13-.04.2-.21.49-1.1.85-2.73 1.1-.05.08-.1.32-.14.49-.03.16-.06.31-.12.48-.06.24-.23.35-.48.35h-.03c-.11 0-.27-.03-.46-.06-.31-.07-.66-.12-1.1-.12-.26 0-.52.01-.79.06-.52.09-.97.4-1.49.77-.74.52-1.58 1.11-2.86 1.11-.05 0-.1-.01-.15-.01-.05 0-.1.01-.16.01-1.27 0-2.1-.58-2.84-1.11-.52-.36-.96-.67-1.48-.77-.27-.04-.55-.06-.8-.06-.47 0-.83.08-1.1.13-.18.04-.34.06-.47.06-.32 0-.45-.19-.5-.36-.06-.17-.08-.34-.12-.49-.04-.17-.09-.41-.14-.49-1.66-.19-2.56-.56-2.76-1.06-.03-.05-.05-.13-.05-.2-.01-.21.14-.4.36-.44 2.83-.47 4.1-3.36 4.15-3.48l.01-.03c.16-.3.2-.56.1-.75-.17-.38-.77-.57-1.15-.7-.1-.03-.21-.06-.3-.1-.96-.38-1.09-.81-1.04-1.11.08-.41.58-.69 1.01-.69.13 0 .24.03.34.07.36.17.68.26.96.26.2 0 .33-.05.4-.09l-.04-.5c-.09-1.4-.2-3.16.27-4.19 1.36-3.06 4.27-3.31 5.13-3.31Z"/></svg>`),
+  },
 ];
 
 const COMBINED_FRAME_OPTIONS: FrameKind[] = ["phone", "tablet", "browser"];
 const MOTION_TEMPLATES: { name: string; motion: BgMotion; background: BgStyle; effect: AnimationEffect; intensity: number; colors?: [string, string] }[] = [
   { name: "Aurora", motion: "aurora", background: "glass", effect: "drift", intensity: 0.75, colors: ["#0891b2", "#111827"] },
   { name: "Spark", motion: "sparkle", background: "radial", effect: "float", intensity: 0.7 },
-  { name: "Orbit", motion: "orbit", background: "solid", effect: "pop", intensity: 0.55, colors: ["#0f172a", "#020617"] },
+  { name: "Bolt", motion: "lightning", background: "solid", effect: "pop", intensity: 0.7, colors: ["#38bdf8", "#020617"] },
   { name: "Sweep", motion: "sweep", background: "gradient", effect: "slide", intensity: 0.65 },
   { name: "Grain", motion: "grain", background: "grid", effect: "pulse", intensity: 0.45, colors: ["#111827", "#020617"] },
   { name: "Neon Sweep", motion: "sweep", background: "glass", effect: "slide", intensity: 0.82, colors: ["#06b6d4", "#111827"] },
   { name: "Confetti Spark", motion: "sparkle", background: "burst", effect: "float", intensity: 0.86, colors: ["#f97316", "#111827"] },
-  { name: "Deep Orbit", motion: "orbit", background: "radial", effect: "drift", intensity: 0.68, colors: ["#7c3aed", "#020617"] },
+  { name: "Storm", motion: "lightning", background: "radial", effect: "drift", intensity: 0.8, colors: ["#a855f7", "#020617"] },
   // Appended (indices 8+) — keep existing indices stable for TEMPLATE_PACKS refs.
   { name: "Starfield", motion: "starfield", background: "radial", effect: "float", intensity: 0.8, colors: ["#a855f7", "#020617"] },
   { name: "Confetti", motion: "confetti", background: "burst", effect: "pop", intensity: 0.9, colors: ["#f97316", "#111827"] },
@@ -111,6 +123,8 @@ const TEMPLATE_PACKS: { name: string; layer: "launch" | "sale" | "feature" | "so
   { name: "App Launch", layer: "launch", palette: 3, motion: 5, platform: "twitter", frame: "phone" },
   { name: "Clean Proof", layer: "feature", palette: 2, motion: 7, platform: "producthunt", frame: "browser" },
 ];
+const ARROW_GLYPHS = ["↘", "↗", "↙", "↖", "→", "←", "↑", "↓", "➜", "➤", "⮕", "👉"];
+const EMOJI_GLYPHS = ["🔥", "✨", "🚀", "⭐", "💎", "✅", "🎉", "⚡", "👀", "🏆", "💰", "❤️"];
 
 function rgbParts(c: string): [number, number, number] {
   if (c.startsWith("#")) {
@@ -996,7 +1010,7 @@ export default function App() {
             <div>
               <label className="mb-1 block text-xs text-zinc-600">Add one layer</label>
               <div className="grid grid-cols-3 gap-1">
-                {(["headline", "cta", "emoji", "badge", "price"] as HypeLayerKind[]).map((kind) => (
+                {(["headline", "cta", "emoji", "arrow", "badge", "price"] as HypeLayerKind[]).map((kind) => (
                   <button key={kind} onClick={() => addHypeLayer(kind)} className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-[10px] capitalize text-zinc-400 hover:border-zinc-600 hover:text-zinc-100">
                     {kind}
                   </button>
@@ -1028,6 +1042,15 @@ export default function App() {
                   <button onClick={() => deleteHypeLayer(selected.id)} className="text-xs text-zinc-500 hover:text-red-300">Delete</button>
                 </div>
                 <input value={selected.text} onChange={(e) => updateHypeLayer(selected.id, { text: e.target.value })} className="w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-100 focus:outline-none focus:border-zinc-600" />
+                {(selected.kind === "arrow" || selected.kind === "emoji") && (
+                  <div className="flex flex-wrap gap-1">
+                    {(selected.kind === "arrow" ? ARROW_GLYPHS : EMOJI_GLYPHS).map((g) => (
+                      <button key={g} onClick={() => updateHypeLayer(selected.id, { text: g })} className="h-7 w-7 rounded border border-zinc-800 bg-zinc-950 text-sm hover:border-zinc-500">
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs text-zinc-600">X</label>
@@ -1223,7 +1246,7 @@ export default function App() {
           <div>
             <label className="mb-1 block text-xs text-zinc-600">Moving background</label>
             <div className="grid grid-cols-3 gap-1">
-              {(["none", "aurora", "sparkle", "orbit", "sweep", "grain", "starfield", "confetti", "bokeh", "colorcycle", "dotdrift", "fireworks", "ripple"] as BgMotion[]).map((motion) => (
+              {(["none", "aurora", "sparkle", "lightning", "sweep", "grain", "starfield", "confetti", "bokeh", "colorcycle", "dotdrift", "fireworks", "ripple"] as BgMotion[]).map((motion) => (
                 <button key={motion} onClick={() => setBgMotion(motion)} className={`rounded border px-2 py-1.5 text-xs capitalize transition ${bgMotion === motion ? "border-zinc-100 bg-zinc-100 text-zinc-950 font-semibold" : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-600"}`}>
                   {motion}
                 </button>

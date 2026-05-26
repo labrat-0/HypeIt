@@ -37,7 +37,7 @@ export interface Crop { x: number; y: number; w: number; h: number; }
 
 export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass" | "dots";
 export type AnimationEffect = "float" | "pop" | "spotlight" | "drift" | "pulse" | "slide";
-export type BgMotion = "none" | "aurora" | "sparkle" | "orbit" | "sweep" | "grain" | "starfield" | "confetti" | "bokeh" | "colorcycle" | "dotdrift" | "fireworks" | "ripple";
+export type BgMotion = "none" | "aurora" | "sparkle" | "lightning" | "sweep" | "grain" | "starfield" | "confetti" | "bokeh" | "colorcycle" | "dotdrift" | "fireworks" | "ripple";
 export type HypeLayerKind = "headline" | "cta" | "emoji" | "arrow" | "badge" | "price";
 
 export interface HypeLayer {
@@ -309,23 +309,9 @@ function drawHypeLayers(canvas: Canvas, layers: HypeLayer[], W: number, H: numbe
         width: width * 0.86, height: height * 0.28, rx: radius, ry: radius,
         fill: "rgba(255,255,255,0.16)", opacity, selectable: false, evented: false,
       }));
-      canvas.add(new Circle({
-        left: left + width / 2 - height * 0.54, top, originX: "center", originY: "center",
-        radius: height * 0.32, fill: "rgba(255,255,255,0.22)", opacity,
-        selectable: false, evented: false,
-      }));
-      addLayerText(canvas, layer.text, left - height * 0.18, top + 1, {
-        width: width - height * 1.2,
+      addLayerText(canvas, layer.text, left, top + 1, {
+        width: width - height * 0.5,
         fontSize,
-        lineHeight: 1,
-        fontFamily: TITLE_FONTS.sans,
-        fontWeight: "900",
-        fill: layer.color,
-        opacity,
-      });
-      addLayerText(canvas, "→", left + width / 2 - height * 0.54, top, {
-        width: height,
-        fontSize: Math.round(fontSize * 0.85),
         lineHeight: 1,
         fontFamily: TITLE_FONTS.sans,
         fontWeight: "900",
@@ -861,13 +847,39 @@ export function drawMotionBackground(ctx: CanvasRenderingContext2D, motion: BgMo
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else if (motion === "orbit") {
-    ctx.strokeStyle = `rgba(255,255,255,${0.16 * a})`;
-    ctx.lineWidth = Math.max(2, w * 0.004);
-    for (let i = 0; i < 3; i++) {
+  } else if (motion === "lightning") {
+    // Jagged bolts that strike in sequence with a fast flash decay — electric.
+    const bolts = 3;
+    const segs = 7;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let i = 0; i < bolts; i++) {
+      const local = (t - i / bolts + 1) % 1; // time since this bolt fired
+      const flash = Math.max(0, 1 - local * 6); // sharp spike, quick decay
+      if (flash <= 0.01) continue;
+      const seed = i * 928.37 + 11.3;
+      const frac = (n: number) => { const r = Math.sin(n) * 43758.5453; return r - Math.floor(r); };
+      const startX = w * (0.18 + frac(seed) * 0.64);
+      let x = startX, y = 0;
       ctx.beginPath();
-      ctx.ellipse(w * 0.5, h * 0.52, w * (0.34 + i * 0.08), h * (0.16 + i * 0.035), t * Math.PI * 2 + i * 0.7, 0, Math.PI * 2);
+      ctx.moveTo(x, y);
+      for (let s = 1; s <= segs; s++) {
+        x = startX + (frac(seed + s * 12.9898) - 0.5) * w * 0.16;
+        y = (h * s) / segs;
+        ctx.lineTo(x, y);
+      }
+      const [rr, gg, bb] = i % 2 ? c0 : c1;
+      ctx.shadowColor = `rgba(255,255,255,${flash * a})`;
+      ctx.shadowBlur = w * 0.03;
+      ctx.strokeStyle = `rgba(${rr},${gg},${bb},${flash * 0.9 * a})`;
+      ctx.lineWidth = Math.max(2, w * 0.006);
       ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${flash * 0.85 * a})`; // bright core
+      ctx.lineWidth = Math.max(1, w * 0.0022);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = `rgba(255,255,255,${flash * 0.06 * a})`; // ambient flash
+      ctx.fillRect(0, 0, w, h);
     }
   } else if (motion === "sweep") {
     const x = -w * 0.35 + t * w * 1.7;
