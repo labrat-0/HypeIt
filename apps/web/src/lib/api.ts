@@ -105,7 +105,7 @@ export async function claimExport(): Promise<ExportClaim> {
     body: "{}",
   });
   if (res.status === 401) throw new ExportDenied("auth", "Sign in to export.");
-  if (res.status === 402) throw new ExportDenied("limit", "Daily free limit reached — upgrade to Pro for unlimited exports.");
+  if (res.status === 402) throw new ExportDenied("limit", "Exporting is a Pro feature — upgrade to download.");
   const body = await json(res);
   return { plan: body.plan, remaining: body.remaining ?? null };
 }
