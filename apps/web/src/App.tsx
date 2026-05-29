@@ -394,15 +394,6 @@ export default function App() {
     setHypeLayers(templateLayers);
     setSelectedLayerId(templateLayers[templateLayers.length - 1]?.id ?? null);
   }
-  function autoHypeTemplate(headlineText: string, mode = templateMode()) {
-    const palette = HYPE_PALETTES[0];
-    const a = anchors(mode);
-    return [
-      makeHypeLayer("badge", "NEW DROP", { ...a.badge, bgColor: palette.accent, color: palette.ink }, mode),
-      makeHypeLayer("headline", headlineText || "Built for launch", { ...a.headline, color: palette.soft, bgColor: palette.accent }, mode),
-      makeHypeLayer("cta", "Try it now", { ...a.cta, bgColor: palette.accent, color: palette.ink }, mode),
-    ];
-  }
   function updateHypeLayer(id: string, patch: Partial<HypeLayer>) {
     setHypeLayers((cur) => cur.map((layer) => (layer.id === id ? { ...layer, ...patch } : layer)));
   }
@@ -545,8 +536,11 @@ export default function App() {
   useEffect(() => {
     if (status !== "ready" || captures.length === 0 || !studio.current) return;
     const run = ++renderRun.current;
+    // A headline hype layer IS the title — suppress the plain title when one is
+    // visible so they never render on top of each other (load + templates).
+    const hasHeadline = hypeLayers.some((l) => l.kind === "headline" && l.visible !== false);
     const common = {
-      colors, title, logo, logoPos, titleShadow, platform, crop,
+      colors, title: hasHeadline ? "" : title, logo, logoPos, titleShadow, platform, crop,
       background, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers,
       watermark: account?.plan !== "pro", // free + signed-out get the tiled mark
     };
@@ -689,7 +683,9 @@ export default function App() {
       setCardBody(r.brand.headline || r.brand.description || `We just shipped ${brandName} \u{1F680}`);
       setLogo(null);
       setSiteLogo(null);
-      setHypeLayers(autoHypeTemplate(r.brand.title || "Built for launch"));
+      // Clean default: device + a single title. Hype layers are opt-in via the
+      // Quick Hype carousel (avoids the title showing twice + pile-up on load).
+      setHypeLayers([]);
       setSelectedLayerId(null);
       setStatus("ready");
       setShowUrlPanel(false);
