@@ -8,6 +8,8 @@ export const PRO_FEATURES = {
   premiumLayouts: "Combined grid + multi-source layouts",
   premiumEffects: "Premium motion backdrops",
   proTemplates: "Premium device templates (neon, cinema, 3D tilt)",
+  brandKit: "Save & reuse your brand colors, logo and fonts",
+  customBg: "Upload a custom background image",
   gif: "Animated GIF export",
 } as const;
 

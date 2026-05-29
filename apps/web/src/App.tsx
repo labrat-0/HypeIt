@@ -3,6 +3,7 @@ import { Canvas } from "fabric";
 import { capture, fetchFavicon, type CaptureResult } from "./lib/api";
 import { createStudio, renderMockup, exportGif, exportMp4, drawMotionBackground, PLATFORMS, TITLE_FONTS, type PlatformKey, type FrameKind, type Crop, type BgStyle, type TitleFont, type AnimationEffect, type BgMotion, type HypeLayer, type HypeLayerKind } from "./lib/mockup";
 import { PRESETS, type Preset } from "./lib/presets";
+import { saveBrandKit, loadBrandKit } from "./lib/brandkit";
 import { SelectionOverlay } from "./components/SelectionOverlay";
 import { CaptureLoader } from "./components/CaptureLoader";
 import { ShareBar } from "./components/ShareBar";
@@ -227,6 +228,7 @@ function PanelSection({ title, children, index, isActive, onOpen }: { title: str
 export default function App() {
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const overlayEl = useRef<HTMLCanvasElement>(null);
+  const bgFileRef = useRef<HTMLInputElement>(null);
   const studio = useRef<Canvas | null>(null);
   const captureRun = useRef(0);
   const renderRun = useRef(0);
@@ -256,6 +258,7 @@ export default function App() {
   const [platform, setPlatform] = useState<PlatformKey>("twitter");
   const [crop, setCrop] = useState<Crop>({ x: 0.3, y: 0.25, w: 0.4, h: 0.3 });
   const [background, setBackground] = useState<BgStyle>("gradient");
+  const [bgImage, setBgImage] = useState<string | null>(null);
   const [deviceShadow, setDeviceShadow] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -435,6 +438,27 @@ export default function App() {
     setTilt3d(p.tilt3d ?? false);
     if (p.colors) setColors(p.colors);
   }
+  function saveCurrentBrandKit() {
+    saveBrandKit({ colors, logo: logo ?? siteLogo, titleFont, titleColor });
+    setTick("Brand kit saved — apply it on any capture.");
+  }
+  function applyBrandKit() {
+    const k = loadBrandKit();
+    if (!k) { setTick("No brand kit saved yet — save one first."); return; }
+    setColors(k.colors);
+    if (k.logo) { setLogo(k.logo); }
+    setTitleFont(k.titleFont);
+    setTitleColor(k.titleColor);
+    setTick("Brand kit applied.");
+  }
+  function onBgImagePick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow re-picking the same file
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setBgImage(String(reader.result));
+    reader.readAsDataURL(file);
+  }
   function applyMotionTemplate(template: (typeof MOTION_TEMPLATES)[number]) {
     setBackground(template.background);
     setAnimationEffect(template.effect);
@@ -572,7 +596,7 @@ export default function App() {
     const hasHeadline = hypeLayers.some((l) => l.kind === "headline" && l.visible !== false);
     const common = {
       colors, title: hasHeadline ? "" : title, logo, logoPos, titleShadow, platform, crop,
-      background, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers,
+      background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers,
       watermark: account?.plan !== "pro", // free + signed-out get the tiled mark
     };
     if (isCombined) {
@@ -609,7 +633,7 @@ export default function App() {
         if (run !== renderRun.current && studio.current && latestRender.current) renderMockup(studio.current, latestRender.current);
       });
     }
-  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo]);
+  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo]);
 
   // Live background-motion preview: animate the overlay canvas over the static
   // Fabric mockup, reusing the exact draw fn the GIF export uses so they match.
@@ -1274,6 +1298,18 @@ export default function App() {
               <span className="text-xs text-zinc-600">{titleOffset.y.toFixed(0)}px</span>
             </div>
           </div>
+
+          <div className="mt-1 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5">
+            <div className="mb-1.5 flex items-center gap-1.5">
+              <span className="text-xs font-semibold text-zinc-200">Brand kit</span>
+              <span className="rounded bg-amber-400/90 px-1 text-[8px] font-bold text-amber-950">PRO</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button onClick={() => gatePro("brandKit", "Brand kit", saveCurrentBrandKit)} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 transition hover:border-zinc-600">Save current</button>
+              <button onClick={() => gatePro("brandKit", "Brand kit", applyBrandKit)} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-300 transition hover:border-zinc-600">Apply kit</button>
+            </div>
+            <p className="mt-1 text-[10px] text-zinc-600">Saves your colors, logo, font &amp; title color — reuse on any capture.</p>
+          </div>
         </PanelSection>
 
         <PanelSection title="Typography" index={8} isActive={activeSectionIndex === 8} onOpen={() => setActiveSectionIndex(8)}>
@@ -1314,10 +1350,19 @@ export default function App() {
           <label className="block text-xs text-zinc-600">Backdrop</label>
           <div className="grid grid-cols-3 gap-1">
             {(["gradient", "solid", "radial", "grid", "burst", "glass", "dots", "vignette", "neon", "mesh"] as BgStyle[]).map((b) => (
-              <button key={b} onClick={() => setBackground(b)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${background === b ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
+              <button key={b} onClick={() => setBackground(b)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${!bgImage && background === b ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
                 {b}
               </button>
             ))}
+          </div>
+
+          <input ref={bgFileRef} type="file" accept="image/*" className="hidden" onChange={onBgImagePick} />
+          <div className="mt-2 flex items-center gap-1.5">
+            <button onClick={() => gatePro("customBg", "Custom background", () => bgFileRef.current?.click())} className={`flex-1 text-xs rounded px-2 py-1.5 border transition ${bgImage ? "bg-amber-500/15 text-amber-300 border-amber-700" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
+              {bgImage ? "Custom image ✓" : "Upload image"}
+            </button>
+            <span className="rounded bg-amber-400/90 px-1 text-[8px] font-bold text-amber-950">PRO</span>
+            {bgImage && <button onClick={() => setBgImage(null)} className="text-xs rounded px-2 py-1.5 border bg-zinc-900 border-zinc-800 text-zinc-400 transition hover:border-zinc-600">Clear</button>}
           </div>
         </PanelSection>
 
