@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { Canvas } from "fabric";
 import { exportPng, exportFile } from "../lib/mockup";
 import { claimExport, ExportDenied } from "../lib/api";
+import { isPro } from "../lib/plan";
 
 const SITE = "https://hypeit.ratlabs.tech";
 
@@ -24,8 +25,10 @@ const ICONS = {
 
 export function ShareBar({ canvas, title, host }: { canvas: Canvas | null; title: string; host: string }) {
   const [note, setNote] = useState("");
+  const [hiRes, setHiRes] = useState(false); // Pro: 4x export
   const filename = `hypeit-${host}.png`;
   const text = title ? `${title} — made with HypeIt` : "Made with HypeIt";
+  const multiplier = hiRes && isPro() ? 4 : 2;
 
   // Claim an export from the server gate (Pro-only). True = allowed; false after
   // flashing the deny reason (sign in / upgrade).
@@ -41,13 +44,13 @@ export function ShareBar({ canvas, title, host }: { canvas: Canvas | null; title
 
   async function download() {
     if (!canvas || !(await claim())) return;
-    exportPng(canvas, filename);
+    exportPng(canvas, filename, multiplier);
   }
 
   async function nativeShare() {
     if (!canvas || !(await claim())) return;
     try {
-      const file = await exportFile(canvas, filename);
+      const file = await exportFile(canvas, filename, multiplier);
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title: "HypeIt", text });
         return;
@@ -55,14 +58,14 @@ export function ShareBar({ canvas, title, host }: { canvas: Canvas | null; title
     } catch {
       /* user cancelled or unsupported — fall through to download */
     }
-    exportPng(canvas, filename);
+    exportPng(canvas, filename, multiplier);
     flash("native share unavailable — PNG downloaded instead");
   }
 
   // Intent links can't carry the image; download it so the user can attach.
   async function intent(url: string, label: string) {
     if (!canvas || !(await claim())) return;
-    exportPng(canvas, filename);
+    exportPng(canvas, filename, multiplier);
     window.open(url, "_blank", "noopener,noreferrer");
     flash(`PNG downloaded — attach it in ${label}`);
   }
@@ -96,6 +99,16 @@ export function ShareBar({ canvas, title, host }: { canvas: Canvas | null; title
         <button onClick={() => intent("https://www.instagram.com/", "Instagram")} className={btn} title="Open Instagram"><img src={ICONS.instagram} alt="Instagram" className={icon} /></button>
         <button onClick={download} className={`${btn} col-span-2`} title="Export PNG"><img src={ICONS.download} alt="Export PNG" className={icon} /></button>
       </div>
+
+      {isPro() && (
+        <button
+          onClick={() => setHiRes((v) => !v)}
+          className={`w-full rounded-md border px-2 py-1.5 text-[11px] font-semibold transition ${hiRes ? "border-amber-500 bg-amber-500/15 text-amber-300" : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:border-zinc-600"}`}
+          title="Export resolution"
+        >
+          {hiRes ? "4K export · on" : "Hi-res 4× export · off"}
+        </button>
+      )}
 
       {note && <p className="text-[10px] leading-relaxed text-zinc-500">{note}</p>}
     </div>

@@ -65,6 +65,7 @@ export interface MockupOptions {
   titleOffset?: { x: number; y: number };
   titleShadow?: number; // 0-1 intensity multiplier
   background?: BgStyle; // backdrop style (default "gradient")
+  bgImage?: string | null; // Pro: data URL used as the backdrop instead of a style
   deviceShadow?: number; // 0-1 device drop-shadow intensity (default 1)
   zoom?: number; // 0.5-2.0 device size multiplier (default 1; >1.15 = oversized/cropped)
   rotation?: number; // device tilt in degrees (default 0; clamped -30..30)
@@ -146,12 +147,17 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   DEVICE_TILT3D = opts.tilt3d ?? false;
   const zoom = Math.max(0.5, Math.min(2.0, opts.zoom ?? 1));
 
-  // Background: gradient (default), flat solid, or radial depth.
+  // Background: a custom uploaded image (cover-fit) takes precedence; otherwise
+  // gradient (default), flat solid, or radial depth + style effects.
   const [c0, c1] = opts.colors[0] && opts.colors[1] ? opts.colors : FALLBACK;
-  const bg = new Rect({ left: 0, top: 0, width: W, height: H, selectable: false, evented: false });
-  bg.set("fill", makeBackground(opts.background ?? "gradient", c0, c1, W, H));
-  canvas.add(bg);
-  drawBackgroundEffect(canvas, opts.background ?? "gradient", c0, W, H);
+  if (opts.bgImage) {
+    await drawBgImage(canvas, opts.bgImage, W, H);
+  } else {
+    const bg = new Rect({ left: 0, top: 0, width: W, height: H, selectable: false, evented: false });
+    bg.set("fill", makeBackground(opts.background ?? "gradient", c0, c1, W, H));
+    canvas.add(bg);
+    drawBackgroundEffect(canvas, opts.background ?? "gradient", c0, W, H);
+  }
 
   // Social-post card replaces the device entirely when present.
   if (opts.socialCard) {
@@ -444,6 +450,19 @@ const dropShadow = () =>
     offsetX: 0,
     offsetY: Math.round(30 * SHADOW_SCALE),
   });
+
+// Custom backdrop: cover-fit an uploaded image to fill the canvas.
+async function drawBgImage(canvas: Canvas, dataUrl: string, W: number, H: number) {
+  const img = await loadImage(dataUrl);
+  const iw = img.width ?? W;
+  const ih = img.height ?? H;
+  const cover = Math.max(W / iw, H / ih);
+  img.set({
+    left: (W - iw * cover) / 2, top: (H - ih * cover) / 2,
+    scaleX: cover, scaleY: cover, selectable: false, evented: false,
+  });
+  canvas.add(img);
+}
 
 // Backdrop fill: diagonal gradient, flat solid (c0), or radial (c0 center -> c1).
 function makeBackground(style: BgStyle, c0: string, c1: string, W: number, H: number) {
@@ -1006,19 +1025,20 @@ async function drawSocialCard(canvas: Canvas, card: SocialCard, screenshot: stri
   });
 }
 
-/** Export the current canvas as a retina PNG and trigger a local download.
- * Exports are Pro-only and the canvas is already clean (no watermark layer). */
-export function exportPng(canvas: Canvas, filename: string): void {
-  const url = canvas.toDataURL({ format: "png", multiplier: 2 });
+/** Export the current canvas as a PNG and trigger a local download.
+ * `multiplier` scales resolution (2 = retina default; Pro can pick 3-4 for crisp
+ * large images). Exports are Pro-only and the canvas is clean (no watermark). */
+export function exportPng(canvas: Canvas, filename: string, multiplier = 2): void {
+  const url = canvas.toDataURL({ format: "png", multiplier });
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
   a.click();
 }
 
-/** The current canvas as a retina PNG File — for the Web Share API. */
-export async function exportFile(canvas: Canvas, filename: string): Promise<File> {
-  const url = canvas.toDataURL({ format: "png", multiplier: 2 });
+/** The current canvas as a PNG File — for the Web Share API. */
+export async function exportFile(canvas: Canvas, filename: string, multiplier = 2): Promise<File> {
+  const url = canvas.toDataURL({ format: "png", multiplier });
   const blob = await (await fetch(url)).blob();
   return new File([blob], filename, { type: "image/png" });
 }
