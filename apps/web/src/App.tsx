@@ -229,7 +229,6 @@ export default function App() {
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const overlayEl = useRef<HTMLCanvasElement>(null);
   const bgFileRef = useRef<HTMLInputElement>(null);
-  const bgImgRef = useRef<HTMLImageElement | null>(null); // backdrop layer for the motion-behind preview
   const studio = useRef<Canvas | null>(null);
   const captureRun = useRef(0);
   const renderRun = useRef(0);
@@ -512,24 +511,27 @@ export default function App() {
   // Unified "Looks" catalog for the carousel: full template packs, then style-only
   // presets, then motion-only looks. Premium-tier looks are tagged `pro` and gated
   // by the paywall seam (canUse) — unlocked while IS_PRO is true.
+  // Stable swatch fallback — must NOT be the live `colors` state, or applying a
+  // look (which calls setColors) would recolor every other tile in the carousel.
+  const swatchFallback: [string, string] = ["#3f3f46", "#18181b"];
   const looks: LookItem[] = [
     ...TEMPLATE_PACKS.map((p) => {
       const m = MOTION_TEMPLATES[p.motion];
       return {
         name: p.name, kind: "pack" as const, pro: p.pro ?? p.layer === "premium",
-        swatch: { colors: m.colors ?? colors, motion: m.motion },
+        swatch: { colors: m.colors ?? swatchFallback, motion: m.motion },
         apply: () => applyTemplatePack(p),
       };
     }),
     ...PRESETS.map((p) => ({
       name: p.name, kind: "style" as const, pro: p.pro,
-      swatch: { colors: p.colors ?? colors, motion: "none" as BgMotion },
+      swatch: { colors: p.colors ?? swatchFallback, motion: "none" as BgMotion },
       apply: () => applyPreset(p),
     })),
     ...MOTION_TEMPLATES.map((m) => ({
       name: m.name, kind: "motion" as const,
-      pro: ["bokeh", "colorcycle", "starfield", "fireworks", "ripple"].includes(m.motion),
-      swatch: { colors: m.colors ?? colors, motion: m.motion },
+      pro: ["colorrays", "neonwave", "starfield", "fireworks", "ripple"].includes(m.motion),
+      swatch: { colors: m.colors ?? swatchFallback, motion: m.motion },
       apply: () => applyMotionTemplate(m),
     })),
   ];
@@ -636,24 +638,12 @@ export default function App() {
       credit, // "made with HypeIt" tag — on by default; Pro can hide
       proPreview, // free user previewing a Pro look → PRO badge
     };
-    const motionOn = bgMotion !== "none";
-    // With motion on, render the foreground transparent on the Fabric canvas and
-    // capture the backdrop separately so the live motion (drawn on the canvas
-    // BEHIND) composites behind the device — matching the export.
+    // Preview renders the full mockup; the live motion plays on the overlay.
+    // (Motion-behind compositing is applied at export time via the bg/fg layers.)
     const paint = async (opts: Parameters<typeof renderMockup>[1]) => {
       const c = studio.current;
       if (!c) return;
-      if (motionOn) {
-        await renderMockup(c, { ...opts, layer: "bg" });
-        const url = c.toDataURL({ format: "png", multiplier: 1 });
-        const img = new Image();
-        img.onload = () => { bgImgRef.current = img; };
-        img.src = url;
-        await renderMockup(c, { ...opts, layer: "fg" });
-      } else {
-        bgImgRef.current = null;
-        await renderMockup(c, opts);
-      }
+      await renderMockup(c, opts);
       if (run !== renderRun.current && studio.current && latestRender.current) paint(latestRender.current);
     };
     if (isCombined) {
@@ -686,7 +676,7 @@ export default function App() {
       latestRender.current = opts;
       paint(opts);
     }
-  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview, bgMotion]);
+  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview]);
 
   // Live background-motion preview: animate the overlay canvas over the static
   // Fabric mockup, reusing the exact draw fn the GIF export uses so they match.
@@ -726,9 +716,6 @@ export default function App() {
           if (overlay.width !== bw || overlay.height !== bh) { overlay.width = bw; overlay.height = bh; }
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, cssW, cssH);
-          // This canvas sits BEHIND the (now transparent-foreground) Fabric canvas:
-          // paint the captured backdrop, then the motion, so motion is behind the device.
-          if (bgImgRef.current) ctx.drawImage(bgImgRef.current, 0, 0, cssW, cssH);
           const t = ((performance.now() - start) % PERIOD) / PERIOD;
           drawMotionBackground(ctx, bgMotion, t, cssW, cssH, bgMotionIntensity, colors);
         }
@@ -997,11 +984,11 @@ export default function App() {
             </div>
           )}
           <div className={`sticky top-[68px] z-30 max-w-full max-h-[35vh] overflow-auto mx-auto w-full rounded-lg bg-zinc-950/95 pb-2 lg:static lg:z-auto lg:max-w-3xl lg:max-h-[70vh] lg:bg-transparent lg:pb-0 ${status === "capturing" ? "hidden" : ""}`}>
-            <div className="relative bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto [&_.canvas-container]:relative [&_.canvas-container]:z-10">
+            <div className="relative bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
               <canvas ref={canvasEl} />
               {/* Live motion overlay — animates bgMotion over the static mockup.
                   Positioned/sized in JS to track the responsive Fabric canvas. */}
-              <canvas ref={overlayEl} className="pointer-events-none absolute" style={{ borderRadius: 12, zIndex: 0 }} />
+              <canvas ref={overlayEl} className="pointer-events-none absolute" style={{ borderRadius: 12 }} />
               {status === "idle" && (
                 <p className="text-zinc-600 text-sm text-center py-20">
                   Paste a public URL to generate a mockup.
