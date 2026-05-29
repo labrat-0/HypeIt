@@ -36,7 +36,7 @@ export type TitleFont = keyof typeof TITLE_FONTS;
 export interface Crop { x: number; y: number; w: number; h: number; }
 
 export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass" | "dots" | "vignette" | "neon" | "mesh";
-export type AnimationEffect = "float" | "pop" | "spotlight" | "drift" | "pulse" | "slide";
+export type AnimationEffect = "float" | "pop" | "spotlight" | "drift" | "pulse" | "slide" | "zoom" | "swing" | "bounce" | "fade" | "glide";
 export type BgMotion = "none" | "aurora" | "sparkle" | "lightning" | "sweep" | "grain" | "starfield" | "confetti" | "colorcycle" | "dotdrift" | "fireworks" | "ripple" | "neonwave" | "colorrays" | "dotwave" | "dotscan";
 export type HypeLayerKind = "headline" | "cta" | "emoji" | "arrow" | "badge" | "price";
 
@@ -79,6 +79,7 @@ export interface MockupOptions {
   watermark?: boolean; // free/signed-out: tile a diagonal "HypeIt" mark over the output
   credit?: boolean; // small "made with HypeIt" pill, bottom-right (default true; Pro can hide)
   proPreview?: boolean; // free user previewing a Pro look — stamp a PRO badge
+  layer?: "all" | "bg" | "fg"; // "bg"=backdrop only, "fg"=device+overlays on transparent (default "all")
   socialCard?: SocialCard; // when set, render a social-post card INSTEAD of a device
 }
 
@@ -148,18 +149,24 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   DEVICE_ROTATION = Math.max(-30, Math.min(30, opts.rotation ?? 0));
   DEVICE_TILT3D = opts.tilt3d ?? false;
   const zoom = Math.max(0.5, Math.min(2.0, opts.zoom ?? 1));
+  const layer = opts.layer ?? "all";
 
-  // Background: a custom uploaded image (cover-fit) takes precedence; otherwise
-  // gradient (default), flat solid, or radial depth + style effects.
+  // Background layer: a custom uploaded image (cover-fit) takes precedence;
+  // otherwise gradient (default), flat solid, or radial depth + style effects.
+  // Skipped for the "fg" layer so motion can composite behind a transparent device.
   const [c0, c1] = opts.colors[0] && opts.colors[1] ? opts.colors : FALLBACK;
-  if (opts.bgImage) {
-    await drawBgImage(canvas, opts.bgImage, W, H);
-  } else {
-    const bg = new Rect({ left: 0, top: 0, width: W, height: H, selectable: false, evented: false });
-    bg.set("fill", makeBackground(opts.background ?? "gradient", c0, c1, W, H));
-    canvas.add(bg);
-    drawBackgroundEffect(canvas, opts.background ?? "gradient", c0, W, H);
+  if (layer !== "fg") {
+    if (opts.bgImage) {
+      await drawBgImage(canvas, opts.bgImage, W, H);
+    } else {
+      const bg = new Rect({ left: 0, top: 0, width: W, height: H, selectable: false, evented: false });
+      bg.set("fill", makeBackground(opts.background ?? "gradient", c0, c1, W, H));
+      canvas.add(bg);
+      drawBackgroundEffect(canvas, opts.background ?? "gradient", c0, W, H);
+    }
   }
+  // Backdrop-only render: stop here (motion + foreground composite on top later).
+  if (layer === "bg") { canvas.renderAll(); return; }
 
   // Social-post card replaces the device entirely when present.
   if (opts.socialCard) {
@@ -1396,13 +1403,53 @@ export function drawMotionBackground(ctx: CanvasRenderingContext2D, motion: BgMo
   ctx.restore();
 }
 
-/** Export a lightweight animated GIF from the final composed canvas. */
-export async function exportGif(canvas: Canvas, filename: string, effect: AnimationEffect, motion: BgMotion = "none", motionIntensity = 0.6, colors: [string, string] = ["#22d3ee", "#a855f7"]): Promise<void> {
-  const source = await loadBitmap(canvas.toDataURL({ format: "png", multiplier: 1 }));
+// Apply a per-frame foreground transform to ctx (centered) for the given effect,
+// returning the alpha to draw the foreground at. The fg is drawn at (0,0,w,h).
+function applyFgTransform(ctx: CanvasRenderingContext2D, effect: AnimationEffect, t: number, w: number, h: number): number {
+  const P = Math.PI * 2;
+  const center = (s: number) => { ctx.translate(w / 2, h / 2); ctx.scale(s, s); ctx.translate(-w / 2, -h / 2); };
+  switch (effect) {
+    case "float": ctx.translate(0, Math.sin(t * P) * h * 0.018); center(0.975 + Math.sin(t * P) * 0.012); return 1;
+    case "pop": center(0.92 + easeOutBack(Math.min(1, t * 1.25)) * 0.08); return 1;
+    case "drift": ctx.translate(Math.sin(t * P) * w * 0.018, Math.cos(t * P) * h * 0.014); return 1;
+    case "pulse": center(0.985 + (Math.sin(t * P) + 1) * 0.012); return 1;
+    case "zoom": center(1 + 0.06 * Math.sin(t * P)); return 1;
+    case "swing": ctx.translate(w / 2, h / 2); ctx.rotate(Math.sin(t * P) * 0.05); ctx.translate(-w / 2, -h / 2); return 1;
+    case "bounce": ctx.translate(0, -Math.abs(Math.sin(t * Math.PI)) * h * 0.03); return 1;
+    case "fade": return 0.5 + 0.5 * Math.abs(Math.sin(t * Math.PI));
+    case "glide": { const e = easeOutBack(Math.min(1, t * 1.4)); ctx.translate((1 - e) * w * 0.1, 0); return Math.min(1, 0.3 + e); }
+    case "slide": { const e = easeOutBack(Math.min(1, t * 1.35)); ctx.translate((1 - e) * -w * 0.08, 0); return Math.min(1, 0.25 + e); }
+    default: return 1; // spotlight: no transform, overlay drawn after fg
+  }
+}
+
+// Light/flash overlays that some effects paint OVER the composed frame.
+function drawFgOverlay(ctx: CanvasRenderingContext2D, effect: AnimationEffect, t: number, w: number, h: number) {
+  if (effect === "spotlight") {
+    const x = w * (0.15 + 0.7 * t);
+    const g = ctx.createRadialGradient(x, h * 0.42, 0, x, h * 0.42, Math.max(w, h) * 0.38);
+    g.addColorStop(0, "rgba(255,255,255,0.22)");
+    g.addColorStop(0.45, "rgba(255,255,255,0.05)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  } else if (effect === "pulse") {
+    ctx.globalAlpha = 0.08 + Math.sin(t * Math.PI * 2) * 0.04;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** Animated GIF: backdrop + motion (behind) composited under the animated
+ * foreground. `bgUrl`/`fgUrl` are the split layers from renderMockup. */
+export async function exportGif(bgUrl: string, fgUrl: string, filename: string, effect: AnimationEffect, motion: BgMotion = "none", motionIntensity = 0.6, colors: [string, string] = ["#22d3ee", "#a855f7"]): Promise<void> {
+  const bg = await loadBitmap(bgUrl);
+  const fg = await loadBitmap(fgUrl);
   const maxW = 720;
-  const scale = Math.min(1, maxW / source.width);
-  const w = Math.max(1, Math.round(source.width * scale));
-  const h = Math.max(1, Math.round(source.height * scale));
+  const scale = Math.min(1, maxW / bg.width);
+  const w = Math.max(1, Math.round(bg.width * scale));
+  const h = Math.max(1, Math.round(bg.height * scale));
   const out = document.createElement("canvas");
   out.width = w;
   out.height = h;
@@ -1414,47 +1461,13 @@ export async function exportGif(canvas: Canvas, filename: string, effect: Animat
   for (let i = 0; i < frames; i++) {
     const t = i / frames;
     ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(bg, 0, 0, w, h);                                  // backdrop
+    drawMotionBackground(ctx, motion, t, w, h, motionIntensity, colors); // motion BEHIND fg
     ctx.save();
-    if (effect === "float") {
-      const s = 0.975 + Math.sin(t * Math.PI * 2) * 0.012;
-      ctx.translate(w / 2, h / 2 + Math.sin(t * Math.PI * 2) * h * 0.018);
-      ctx.scale(s, s);
-      ctx.drawImage(source, -w / 2, -h / 2, w, h);
-    } else if (effect === "pop") {
-      const s = 0.92 + easeOutBack(Math.min(1, t * 1.25)) * 0.08;
-      ctx.translate(w / 2, h / 2);
-      ctx.scale(s, s);
-      ctx.drawImage(source, -w / 2, -h / 2, w, h);
-    } else if (effect === "spotlight") {
-      ctx.drawImage(source, 0, 0, w, h);
-      const x = w * (0.15 + 0.7 * t);
-      const g = ctx.createRadialGradient(x, h * 0.42, 0, x, h * 0.42, Math.max(w, h) * 0.38);
-      g.addColorStop(0, "rgba(255,255,255,0.22)");
-      g.addColorStop(0.45, "rgba(255,255,255,0.05)");
-      g.addColorStop(1, "rgba(255,255,255,0)");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-    } else if (effect === "drift") {
-      const x = Math.sin(t * Math.PI * 2) * w * 0.018;
-      const y = Math.cos(t * Math.PI * 2) * h * 0.014;
-      ctx.translate(x, y);
-      ctx.drawImage(source, 0, 0, w, h);
-    } else if (effect === "pulse") {
-      const s = 0.985 + (Math.sin(t * Math.PI * 2) + 1) * 0.012;
-      ctx.translate(w / 2, h / 2);
-      ctx.scale(s, s);
-      ctx.drawImage(source, -w / 2, -h / 2, w, h);
-      ctx.globalAlpha = 0.08 + Math.sin(t * Math.PI * 2) * 0.04;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(-w / 2, -h / 2, w, h);
-    } else {
-      const e = easeOutBack(Math.min(1, t * 1.35));
-      ctx.translate((1 - e) * -w * 0.08, 0);
-      ctx.globalAlpha = Math.min(1, 0.25 + e);
-      ctx.drawImage(source, 0, 0, w, h);
-    }
+    ctx.globalAlpha = applyFgTransform(ctx, effect, t, w, h);
+    ctx.drawImage(fg, 0, 0, w, h);                                  // foreground
     ctx.restore();
-    drawMotionBackground(ctx, motion, t, w, h, motionIntensity, colors);
+    drawFgOverlay(ctx, effect, t, w, h);
 
     const data = ctx.getImageData(0, 0, w, h).data;
     const palette = quantize(data, 128);
@@ -1478,15 +1491,16 @@ export async function exportGif(canvas: Canvas, filename: string, effect: Animat
  * giving clean gradients + true color that GIF's 128-color palette can't.
  * Throws if WebCodecs is unavailable so the caller can fall back to GIF.
  */
-export async function exportMp4(canvas: Canvas, filename: string, motion: BgMotion, motionIntensity = 0.6, colors: [string, string] = ["#22d3ee", "#a855f7"]): Promise<void> {
+export async function exportMp4(bgUrl: string, fgUrl: string, filename: string, motion: BgMotion, motionIntensity = 0.6, colors: [string, string] = ["#22d3ee", "#a855f7"]): Promise<void> {
   if (typeof VideoEncoder === "undefined") throw new Error("Video export needs a Chromium-based or recent browser. Try Export GIF instead.");
 
-  const source = await loadBitmap(canvas.toDataURL({ format: "png", multiplier: 1 }));
+  const bg = await loadBitmap(bgUrl);
+  const fg = await loadBitmap(fgUrl);
   const maxW = 720;
-  const scale = Math.min(1, maxW / source.width);
+  const scale = Math.min(1, maxW / bg.width);
   // H.264 requires even dimensions.
-  const w = Math.max(2, Math.round(source.width * scale / 2) * 2);
-  const h = Math.max(2, Math.round(source.height * scale / 2) * 2);
+  const w = Math.max(2, Math.round(bg.width * scale / 2) * 2);
+  const h = Math.max(2, Math.round(bg.height * scale / 2) * 2);
   const out = document.createElement("canvas");
   out.width = w;
   out.height = h;
@@ -1506,8 +1520,9 @@ export async function exportMp4(canvas: Canvas, filename: string, motion: BgMoti
   for (let i = 0; i < totalFrames; i++) {
     const t = i / totalFrames;
     ctx.clearRect(0, 0, w, h);
-    ctx.drawImage(source, 0, 0, w, h);
-    drawMotionBackground(ctx, motion, t, w, h, motionIntensity, colors);
+    ctx.drawImage(bg, 0, 0, w, h);                                  // backdrop
+    drawMotionBackground(ctx, motion, t, w, h, motionIntensity, colors); // motion BEHIND fg
+    ctx.drawImage(fg, 0, 0, w, h);                                  // frozen foreground
     const frame = new VideoFrame(out, { timestamp: (i * 1e6) / fps, duration: 1e6 / fps });
     encoder.encode(frame, { keyFrame: i % 30 === 0 });
     frame.close();
