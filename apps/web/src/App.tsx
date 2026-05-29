@@ -229,6 +229,7 @@ export default function App() {
   const canvasEl = useRef<HTMLCanvasElement>(null);
   const overlayEl = useRef<HTMLCanvasElement>(null);
   const bgFileRef = useRef<HTMLInputElement>(null);
+  const bgImgRef = useRef<HTMLImageElement | null>(null); // backdrop layer for the motion-behind preview
   const studio = useRef<Canvas | null>(null);
   const captureRun = useRef(0);
   const renderRun = useRef(0);
@@ -635,6 +636,26 @@ export default function App() {
       credit, // "made with HypeIt" tag — on by default; Pro can hide
       proPreview, // free user previewing a Pro look → PRO badge
     };
+    const motionOn = bgMotion !== "none";
+    // With motion on, render the foreground transparent on the Fabric canvas and
+    // capture the backdrop separately so the live motion (drawn on the canvas
+    // BEHIND) composites behind the device — matching the export.
+    const paint = async (opts: Parameters<typeof renderMockup>[1]) => {
+      const c = studio.current;
+      if (!c) return;
+      if (motionOn) {
+        await renderMockup(c, { ...opts, layer: "bg" });
+        const url = c.toDataURL({ format: "png", multiplier: 1 });
+        const img = new Image();
+        img.onload = () => { bgImgRef.current = img; };
+        img.src = url;
+        await renderMockup(c, { ...opts, layer: "fg" });
+      } else {
+        bgImgRef.current = null;
+        await renderMockup(c, opts);
+      }
+      if (run !== renderRun.current && studio.current && latestRender.current) paint(latestRender.current);
+    };
     if (isCombined) {
       const gridItems = captures.map((c, i) => {
         const frame = frames[i] ?? "browser";
@@ -642,9 +663,7 @@ export default function App() {
       });
       const opts = { ...common, screenshot: gridItems[0].screenshot, gridItems, frame: "browser" as FrameKind };
       latestRender.current = opts;
-      renderMockup(studio.current, opts).then(() => {
-        if (run !== renderRun.current && studio.current && latestRender.current) renderMockup(studio.current, latestRender.current);
-      });
+      paint(opts);
     } else {
       const c = captures[activeSlide] ?? captures[0];
       const f = frames[activeSlide] ?? "phone";
@@ -665,11 +684,9 @@ export default function App() {
       // Embed the desktop shot in the card (landscape reads better as media).
       const opts = { ...common, screenshot: socialMode ? c.shots.desktop : screenshot, frame: f, socialCard };
       latestRender.current = opts;
-      renderMockup(studio.current, opts).then(() => {
-        if (run !== renderRun.current && studio.current && latestRender.current) renderMockup(studio.current, latestRender.current);
-      });
+      paint(opts);
     }
-  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview]);
+  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview, bgMotion]);
 
   // Live background-motion preview: animate the overlay canvas over the static
   // Fabric mockup, reusing the exact draw fn the GIF export uses so they match.
@@ -709,6 +726,9 @@ export default function App() {
           if (overlay.width !== bw || overlay.height !== bh) { overlay.width = bw; overlay.height = bh; }
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, cssW, cssH);
+          // This canvas sits BEHIND the (now transparent-foreground) Fabric canvas:
+          // paint the captured backdrop, then the motion, so motion is behind the device.
+          if (bgImgRef.current) ctx.drawImage(bgImgRef.current, 0, 0, cssW, cssH);
           const t = ((performance.now() - start) % PERIOD) / PERIOD;
           drawMotionBackground(ctx, bgMotion, t, cssW, cssH, bgMotionIntensity, colors);
         }
@@ -816,12 +836,27 @@ export default function App() {
     reader.readAsDataURL(file);
   }
 
+  // Render the backdrop + foreground as separate layers (so motion composites
+  // BEHIND the device), then restore the normal display. Returns data URLs.
+  async function renderLayers(): Promise<{ bgUrl: string; fgUrl: string } | null> {
+    const c = studio.current;
+    const opts = latestRender.current;
+    if (!c || !opts) return null;
+    await renderMockup(c, { ...opts, layer: "bg" });
+    const bgUrl = c.toDataURL({ format: "png", multiplier: 1 });
+    await renderMockup(c, { ...opts, layer: "fg" });
+    const fgUrl = c.toDataURL({ format: "png", multiplier: 1 });
+    await renderMockup(c, opts); // restore the on-screen composite
+    return { bgUrl, fgUrl };
+  }
+
   async function onExportGif() {
     if (!studio.current || exportingGif) return;
     if (!isPro()) return flashPro("Animated GIF export is a Pro feature — upgrade to unlock.");
     setExportingGif(true);
     try {
-      await exportGif(studio.current, `hypeit-${shareHost}-${animationEffect}.gif`, animationEffect, bgMotion, bgMotionIntensity, colors);
+      const layers = await renderLayers();
+      if (layers) await exportGif(layers.bgUrl, layers.fgUrl, `hypeit-${shareHost}-${animationEffect}.gif`, animationEffect, bgMotion, bgMotionIntensity, colors);
     } finally {
       setExportingGif(false);
     }
@@ -832,7 +867,8 @@ export default function App() {
     if (!isPro()) return flashPro("MP4 video export is a Pro feature — upgrade to unlock.");
     setExportingMp4(true);
     try {
-      await exportMp4(studio.current, `hypeit-${shareHost}-${bgMotion}.mp4`, bgMotion, bgMotionIntensity, colors);
+      const layers = await renderLayers();
+      if (layers) await exportMp4(layers.bgUrl, layers.fgUrl, `hypeit-${shareHost}-${bgMotion}.mp4`, bgMotion, bgMotionIntensity, colors);
     } catch (e) {
       flashPro(String((e as Error).message));
     } finally {
@@ -960,11 +996,11 @@ export default function App() {
             </div>
           )}
           <div className={`sticky top-[68px] z-30 max-w-full max-h-[35vh] overflow-auto mx-auto w-full rounded-lg bg-zinc-950/95 pb-2 lg:static lg:z-auto lg:max-w-3xl lg:max-h-[70vh] lg:bg-transparent lg:pb-0 ${status === "capturing" ? "hidden" : ""}`}>
-            <div className="relative bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
+            <div className="relative bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto [&_.canvas-container]:relative [&_.canvas-container]:z-10">
               <canvas ref={canvasEl} />
               {/* Live motion overlay — animates bgMotion over the static mockup.
                   Positioned/sized in JS to track the responsive Fabric canvas. */}
-              <canvas ref={overlayEl} className="pointer-events-none absolute" style={{ borderRadius: 12 }} />
+              <canvas ref={overlayEl} className="pointer-events-none absolute" style={{ borderRadius: 12, zIndex: 0 }} />
               {status === "idle" && (
                 <p className="text-zinc-600 text-sm text-center py-20">
                   Paste a public URL to generate a mockup.

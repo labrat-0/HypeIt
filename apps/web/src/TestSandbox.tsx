@@ -88,16 +88,29 @@ export default function TestSandbox() {
         avatar: fakeAvatar, embedScreenshot: true, replies: 42, reposts: 318, likes: 2400,
       } : undefined,
     };
-    renderMockup(studio.current, opts).then(() => {
-      // Paint one motion frame (t from ?t=, default 0.5) over the static mockup
-      // so headless screenshots can verify the effect without an animation loop.
-      if (motion === "none") return;
-      const el = studio.current?.lowerCanvasEl;
-      const ctx = el?.getContext("2d");
-      if (!ctx || !el) return;
+    const c = studio.current;
+    if (motion === "none") {
+      renderMockup(c, opts);
+      return;
+    }
+    // Mirror the export pipeline: render bg + fg layers, then composite
+    // bg → motion → fg onto the canvas so motion sits BEHIND the device.
+    (async () => {
+      await renderMockup(c, { ...opts, layer: "bg" });
+      const bgUrl = c.toDataURL({ format: "png", multiplier: 1 });
+      await renderMockup(c, { ...opts, layer: "fg" });
+      const fgUrl = c.toDataURL({ format: "png", multiplier: 1 });
+      const el = c.lowerCanvasEl;
+      const ctx = el.getContext("2d");
+      if (!ctx) return;
+      const load = (u: string) => new Promise<HTMLImageElement>((res) => { const im = new Image(); im.onload = () => res(im); im.src = u; });
+      const [bgImg, fgImg] = await Promise.all([load(bgUrl), load(fgUrl)]);
       const t = parseFloat(q.get("t") ?? "0.5");
+      ctx.clearRect(0, 0, el.width, el.height);
+      ctx.drawImage(bgImg, 0, 0, el.width, el.height);
       drawMotionBackground(ctx, motion, t, el.width, el.height, 0.9, colors);
-    });
+      ctx.drawImage(fgImg, 0, 0, el.width, el.height);
+    })();
   }, [zoom, rotation, tilt3d, frame, background, platform, colors, social, cardTheme, motion, mobileShot, desktopShot, fakeAvatar]);
 
   function applyPreset(p: Preset) {
