@@ -162,7 +162,7 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
 
   // Social-post card replaces the device entirely when present.
   if (opts.socialCard) {
-    await drawSocialCard(canvas, opts.socialCard, opts.screenshot, W, H);
+    await drawSocialCard(canvas, opts.socialCard, opts.screenshot, W, H, zoom);
     if (opts.watermark) {
       const wm = new Rect({ left: 0, top: 0, width: W, height: H, selectable: false, evented: false });
       wm.set("fill", new Pattern({ source: makeWatermarkTile(), repeat: "repeat" }));
@@ -943,7 +943,7 @@ function measureWrapHeight(text: string, width: number, fontSize: number, family
 
 // Social-post card (X / launch-tweet style). Drawn centered on the backdrop. The
 // captured screenshot embeds as the post media — the auto-from-URL differentiator.
-async function drawSocialCard(canvas: Canvas, card: SocialCard, screenshot: string, W: number, H: number) {
+async function drawSocialCard(canvas: Canvas, card: SocialCard, screenshot: string, W: number, H: number, zoom: number) {
   const dark = card.theme === "dark";
   const cardBg = dark ? "#15202b" : "#ffffff";
   const textCol = dark ? "#e7e9ea" : "#0f1419";
@@ -951,9 +951,12 @@ async function drawSocialCard(canvas: Canvas, card: SocialCard, screenshot: stri
   const border = dark ? "#38444d" : "#cfd9de";
   const accent = "#1d9bf0"; // X blue
 
-  // Card box: ~58% canvas width, centered. Media height is the flex slack so the
-  // whole card always fits within ~90% of the canvas height (no overflow).
-  const cw = Math.round(W * 0.58);
+  // Objects collected then grouped so the card resizes (zoom) and rotates as one.
+  const objs: object[] = [];
+
+  // Card box: ~58% canvas width × zoom, centered. Media height is the flex slack
+  // so the whole card fits within ~90% of the canvas height (no overflow).
+  const cw = Math.round(W * 0.58 * Math.max(0.6, Math.min(1.6, zoom)));
   const pad = Math.round(cw * 0.045);
   const left = Math.round((W - cw) / 2);
   const avatarR = Math.round(cw * 0.05);
@@ -976,7 +979,7 @@ async function drawSocialCard(canvas: Canvas, card: SocialCard, screenshot: stri
   const top = Math.round((H - ch) / 2);
 
   // Card background + border + shadow.
-  canvas.add(new Rect({
+  objs.push(new Rect({
     left, top, width: cw, height: ch, rx: Math.round(cw * 0.03), ry: Math.round(cw * 0.03),
     fill: cardBg, stroke: border, strokeWidth: 1, selectable: false, evented: false,
     shadow: new Shadow({ color: "rgba(0,0,0,0.35)", blur: 50, offsetX: 0, offsetY: 24 }),
@@ -992,33 +995,34 @@ async function drawSocialCard(canvas: Canvas, card: SocialCard, screenshot: stri
       left: ax, top: ay, scaleX: s, scaleY: s, selectable: false, evented: false,
       clipPath: new Circle({ radius: Math.min(av.width ?? avatarR, av.height ?? avatarR) / 2, originX: "center", originY: "center" }),
     });
-    canvas.add(av);
+    objs.push(av);
   } else {
-    canvas.add(new Circle({ left: ax, top: ay, radius: avatarR, fill: accent, selectable: false, evented: false }));
+    objs.push(new Circle({ left: ax, top: ay, radius: avatarR, fill: accent, selectable: false, evented: false }));
   }
   const nameLeft = ax + avatarR * 2 + Math.round(pad * 0.6);
-  canvas.add(new Textbox(card.name, {
+  objs.push(new Textbox(card.name, {
     left: nameLeft, top: ay + Math.round(avatarR * 0.2), width: bodyW * 0.6, fontSize: nameFont,
     fontFamily: TITLE_FONTS.sans, fontWeight: "800", fill: textCol, selectable: false, evented: false,
   }));
-  canvas.add(new Textbox(card.handle.startsWith("@") ? card.handle : `@${card.handle}`, {
+  objs.push(new Textbox(card.handle.startsWith("@") ? card.handle : `@${card.handle}`, {
     left: nameLeft, top: ay + Math.round(avatarR * 1.05), width: bodyW * 0.6, fontSize: Math.round(nameFont * 0.82),
     fontFamily: TITLE_FONTS.sans, fill: muted, selectable: false, evented: false,
   }));
   if (card.verified) {
     const nameW = measureTextWidth(card.name, nameFont, TITLE_FONTS.sans, "800");
     const vx = nameLeft + nameW + Math.round(nameFont * 0.3);
-    canvas.add(new Circle({ left: vx, top: ay + Math.round(avatarR * 0.32), radius: Math.round(nameFont * 0.42), fill: accent, selectable: false, evented: false }));
+    objs.push(new Circle({ left: vx, top: ay + Math.round(avatarR * 0.32), radius: Math.round(nameFont * 0.42), fill: accent, selectable: false, evented: false }));
   }
 
   // Body text.
   const bodyTop = ay + headerH + gap;
-  canvas.add(new Textbox(card.body, {
+  objs.push(new Textbox(card.body, {
     left: ax, top: bodyTop, width: bodyW, fontSize: bodyFont, lineHeight: 1.35,
     fontFamily: TITLE_FONTS.sans, fill: textCol, selectable: false, evented: false,
   }));
 
-  // Embedded screenshot as post media (rounded, cover-fit, top-aligned).
+  // Embedded screenshot as post media (rounded, cover-fit, top-aligned). Relative
+  // clip so it scales/rotates with the grouped card.
   if (card.embedScreenshot) {
     const mediaTop = bodyTop + bodyH + gap;
     const img = await loadImage(screenshot);
@@ -1028,10 +1032,10 @@ async function drawSocialCard(canvas: Canvas, card: SocialCard, screenshot: stri
     img.set({
       left: ax + (mediaW - iw * cover) / 2, top: mediaTop, scaleX: cover, scaleY: cover,
       selectable: false, evented: false,
-      clipPath: new Rect({ left: ax, top: mediaTop, width: mediaW, height: mediaH, rx: 18, ry: 18, absolutePositioned: true }),
+      clipPath: relClip(iw, ih, mediaW / cover, mediaH / cover, 18 / cover),
     });
-    canvas.add(img);
-    canvas.add(new Rect({
+    objs.push(img);
+    objs.push(new Rect({
       left: ax, top: mediaTop, width: mediaW, height: mediaH, rx: 18, ry: 18,
       fill: "transparent", stroke: border, strokeWidth: 1, selectable: false, evented: false,
     }));
@@ -1045,12 +1049,17 @@ async function drawSocialCard(canvas: Canvas, card: SocialCard, screenshot: stri
   ];
   actions.forEach(([icon, n], i) => {
     const x = ax + i * Math.round(bodyW / 3.2);
-    canvas.add(new Textbox(`${icon}  ${fmt(n)}`, {
+    objs.push(new Textbox(`${icon}  ${fmt(n)}`, {
       left: x, top: actTop, width: Math.round(bodyW / 3.4), fontSize: Math.round(bodyFont * 0.78),
       fontFamily: "system-ui, 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif", fill: muted,
       selectable: false, evented: false,
     }));
   });
+
+  // Group so zoom (already in cw) + rotation apply as one unit.
+  const g = new Group(objs as never[], { selectable: false, evented: false });
+  if (DEVICE_ROTATION) g.rotate(DEVICE_ROTATION);
+  canvas.add(g);
 }
 
 /** Export the current canvas as a PNG and trigger a local download.
