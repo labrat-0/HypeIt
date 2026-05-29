@@ -7,6 +7,7 @@ export const PRO_FEATURES = {
   multiUrl: "Compose up to 4 pages in one mockup",
   premiumLayouts: "Combined grid + multi-source layouts",
   premiumEffects: "Premium motion backdrops",
+  proTemplates: "Premium device templates (neon, cinema, 3D tilt)",
   gif: "Animated GIF export",
 } as const;
 

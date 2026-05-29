@@ -2,7 +2,7 @@
 // screenshot on a gradient background, sized to a target platform aspect. All
 // compositing is client-side; export is a local canvas->PNG download.
 
-import { Canvas, Rect, FabricImage, Gradient, Textbox, Shadow, Circle, Pattern, filters } from "fabric";
+import { Canvas, Group, Rect, FabricImage, Gradient, Textbox, Shadow, Circle, Pattern, filters } from "fabric";
 import { GIFEncoder, quantize, applyPalette } from "gifenc";
 import { Muxer, ArrayBufferTarget } from "mp4-muxer";
 
@@ -35,7 +35,7 @@ export type TitleFont = keyof typeof TITLE_FONTS;
 // Normalized (0..1) crop region for the isolator.
 export interface Crop { x: number; y: number; w: number; h: number; }
 
-export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass" | "dots";
+export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass" | "dots" | "vignette" | "neon" | "mesh";
 export type AnimationEffect = "float" | "pop" | "spotlight" | "drift" | "pulse" | "slide";
 export type BgMotion = "none" | "aurora" | "sparkle" | "lightning" | "sweep" | "grain" | "starfield" | "confetti" | "bokeh" | "colorcycle" | "dotdrift" | "fireworks" | "ripple";
 export type HypeLayerKind = "headline" | "cta" | "emoji" | "arrow" | "badge" | "price";
@@ -66,7 +66,9 @@ export interface MockupOptions {
   titleShadow?: number; // 0-1 intensity multiplier
   background?: BgStyle; // backdrop style (default "gradient")
   deviceShadow?: number; // 0-1 device drop-shadow intensity (default 1)
-  zoom?: number; // 0.7-1.15 device size multiplier (default 1)
+  zoom?: number; // 0.5-2.0 device size multiplier (default 1; >1.15 = oversized/cropped)
+  rotation?: number; // device tilt in degrees (default 0; clamped -30..30)
+  tilt3d?: boolean; // Pro: left-facing 3D perspective skew on the device
   titlePos?: "top" | "bottom"; // title vertical placement (default "top")
   titleFont?: TitleFont; // title font family (default "mono")
   titleColor?: string; // title fill color (default "#fafafa")
@@ -74,6 +76,24 @@ export interface MockupOptions {
   gridItems?: { screenshot: string; frame: FrameKind }[]; // 2-4 framed shots for combined layouts
   hypeLayers?: HypeLayer[];
   watermark?: boolean; // free/signed-out: tile a diagonal "HypeIt" mark over the output
+  socialCard?: SocialCard; // when set, render a social-post card INSTEAD of a device
+}
+
+// Social-post card (launch-tweet style). The differentiator: auto-built from the
+// captured URL — favicon→avatar, brand headline→body, captured screenshot embedded
+// as the post media. Renders instead of the device frame when present.
+export interface SocialCard {
+  network: "x"; // room to grow: linkedin | instagram | producthunt
+  theme: "light" | "dark";
+  name: string; // display name (brand / site name)
+  handle: string; // @handle
+  body: string; // post text (brand headline)
+  avatar?: string | null; // data URL (favicon)
+  verified?: boolean;
+  likes?: number;
+  reposts?: number;
+  replies?: number;
+  embedScreenshot?: boolean; // embed the captured screenshot as post media
 }
 
 const BEZEL = "#0a0a0a";
@@ -82,6 +102,25 @@ const FALLBACK: [string, string] = ["#27272a", "#09090b"];
 // Device drop-shadow intensity, set per-render so the draw helpers stay
 // signature-stable. 1 = full strength, 0 = none.
 let SHADOW_SCALE = 1;
+
+// Device transform (rotation + 3D tilt), set per-render. The single-device draw
+// helpers wrap their bezel+screenshot in a Group and apply this — kept module-
+// level so helper signatures don't churn. Grids ignore it (composed layouts).
+let DEVICE_ROTATION = 0; // degrees
+let DEVICE_TILT3D = false;
+
+// Wrap a freshly-built device (bezel + clipped screenshot, already positioned in
+// canvas coords) in a Group and apply the per-render rotation/tilt. Returns the
+// group so the caller adds it instead of the individual objects.
+// NOTE: the screenshot's clipPath MUST be absolutePositioned:false so the clip
+// rotates with the group — an absolute clip stays in canvas space and would
+// leave the screenshot unclipped once tilted.
+function deviceGroup(objs: object[]): Group {
+  const g = new Group(objs as never[], { selectable: false, evented: false });
+  if (DEVICE_TILT3D) g.set({ skewY: -10, skewX: 3, scaleX: g.scaleX * 0.9 });
+  if (DEVICE_ROTATION) g.rotate(DEVICE_ROTATION);
+  return g;
+}
 
 export function createStudio(el: HTMLCanvasElement): Canvas {
   return new Canvas(el, {
@@ -103,7 +142,9 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   canvas.setDimensions({ width: W, height: H }); // resize per platform
 
   SHADOW_SCALE = opts.deviceShadow ?? 1;
-  const zoom = Math.max(0.7, Math.min(1.15, opts.zoom ?? 1));
+  DEVICE_ROTATION = Math.max(-30, Math.min(30, opts.rotation ?? 0));
+  DEVICE_TILT3D = opts.tilt3d ?? false;
+  const zoom = Math.max(0.5, Math.min(2.0, opts.zoom ?? 1));
 
   // Background: gradient (default), flat solid, or radial depth.
   const [c0, c1] = opts.colors[0] && opts.colors[1] ? opts.colors : FALLBACK;
@@ -111,6 +152,18 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   bg.set("fill", makeBackground(opts.background ?? "gradient", c0, c1, W, H));
   canvas.add(bg);
   drawBackgroundEffect(canvas, opts.background ?? "gradient", c0, W, H);
+
+  // Social-post card replaces the device entirely when present.
+  if (opts.socialCard) {
+    await drawSocialCard(canvas, opts.socialCard, opts.screenshot, W, H);
+    if (opts.watermark) {
+      const wm = new Rect({ left: 0, top: 0, width: W, height: H, selectable: false, evented: false });
+      wm.set("fill", new Pattern({ source: makeWatermarkTile(), repeat: "repeat" }));
+      canvas.add(wm);
+    }
+    canvas.renderAll();
+    return;
+  }
 
   // Multi-source grid (2-4 shots) takes precedence over the single device frame.
   const gridItems = opts.gridItems?.filter((item) => item.screenshot) ?? [];
@@ -451,6 +504,59 @@ function drawBackgroundEffect(canvas: Canvas, style: BgStyle, accent: string, W:
       canvas.add(ray);
     }
   }
+  if (style === "vignette") {
+    // Cinematic: dark radial fade from a clear center to heavy black edges.
+    canvas.add(new Rect({
+      left: 0, top: 0, width: W, height: H, selectable: false, evented: false,
+      fill: new Gradient({
+        type: "radial",
+        coords: { x1: W / 2, y1: H / 2, r1: Math.min(W, H) * 0.22, x2: W / 2, y2: H / 2, r2: Math.max(W, H) * 0.72 },
+        colorStops: [
+          { offset: 0, color: "rgba(0,0,0,0)" },
+          { offset: 1, color: "rgba(0,0,0,0.72)" },
+        ],
+      }),
+    }));
+  }
+  if (style === "neon") {
+    // Cyberpunk: concentric glow rings in the accent color, behind the device.
+    const cx = W / 2;
+    const cy = H * 0.46;
+    for (let i = 0; i < 3; i++) {
+      const r = Math.max(W, H) * (0.2 + i * 0.11);
+      canvas.add(new Circle({
+        left: cx, top: cy, radius: r, originX: "center", originY: "center",
+        fill: "transparent", stroke: accent, strokeWidth: Math.max(1, 4 - i),
+        opacity: 0.55 - i * 0.14,
+        shadow: new Shadow({ color: accent, blur: 48, offsetX: 0, offsetY: 0 }),
+        selectable: false, evented: false,
+      }));
+    }
+  }
+  if (style === "mesh") {
+    // Iridescent mesh-gradient wallpaper: soft colored blobs at the corners.
+    const blobs: [number, number, string][] = [
+      [W * 0.2, H * 0.24, accent],
+      [W * 0.82, H * 0.2, "#a855f7"],
+      [W * 0.78, H * 0.82, "#22d3ee"],
+      [W * 0.22, H * 0.8, "#f472b6"],
+    ];
+    for (const [bx, by, col] of blobs) {
+      const r = Math.max(W, H) * 0.5;
+      canvas.add(new Circle({
+        left: bx, top: by, radius: r, originX: "center", originY: "center",
+        fill: new Gradient({
+          type: "radial",
+          coords: { x1: 0, y1: 0, r1: 0, x2: 0, y2: 0, r2: r },
+          colorStops: [
+            { offset: 0, color: `${col}88` },
+            { offset: 1, color: `${col}00` },
+          ],
+        }),
+        selectable: false, evented: false,
+      }));
+    }
+  }
   if (style === "glass") {
     canvas.add(new Circle({
       left: W * 0.12,
@@ -493,24 +599,27 @@ function drawPhone(canvas: Canvas, img: FabricImage, shotAspect: number, imgW: n
   const frameLeft = Math.round((W - (screenW + pad * 2)) / 2);
   const frameTop = Math.round((H - (screenH + pad * 2)) / 2);
 
-  canvas.add(
-    new Rect({
-      left: frameLeft, top: frameTop, width: screenW + pad * 2, height: screenH + pad * 2,
-      rx: radius, ry: radius, fill: BEZEL, selectable: false, evented: false, shadow: dropShadow(),
-    })
-  );
+  const bezel = new Rect({
+    left: frameLeft, top: frameTop, width: screenW + pad * 2, height: screenH + pad * 2,
+    rx: radius, ry: radius, fill: BEZEL, selectable: false, evented: false, shadow: dropShadow(),
+  });
 
   const screenLeft = frameLeft + pad;
   const screenTop = frameTop + pad;
   const scale = screenW / imgW;
   img.set({
     left: screenLeft, top: screenTop, scaleX: scale, scaleY: scale, selectable: false, evented: false,
-    clipPath: new Rect({
-      left: screenLeft, top: screenTop, width: screenW, height: screenH,
-      rx: radius - pad, ry: radius - pad, absolutePositioned: true,
-    }),
+    clipPath: relClip(imgW, img.height ?? screenH / scale, screenW / scale, screenH / scale, (radius - pad) / scale),
   });
-  canvas.add(img);
+  canvas.add(deviceGroup([bezel, img]));
+}
+
+// A clipPath positioned relative to the image (NOT absolute) so it rotates with
+// the device group. The image's local origin is its center, so the top-left of
+// the visible screen region sits at (-natW/2, -natH/2). width/height are in the
+// image's own unscaled pixels (screen size / scale). Top-aligned: shows the hero.
+function relClip(natW: number, natH: number, clipW: number, clipH: number, r: number): Rect {
+  return new Rect({ left: -natW / 2, top: -natH / 2, width: clipW, height: clipH, rx: r, ry: r });
 }
 
 // Tablet: like the phone bezel but wider, thicker, gentler corners — uses the
@@ -526,24 +635,19 @@ function drawTablet(canvas: Canvas, img: FabricImage, shotAspect: number, imgW: 
   const frameLeft = Math.round((W - (screenW + pad * 2)) / 2);
   const frameTop = Math.round((H - (screenH + pad * 2)) / 2);
 
-  canvas.add(
-    new Rect({
-      left: frameLeft, top: frameTop, width: screenW + pad * 2, height: screenH + pad * 2,
-      rx: radius, ry: radius, fill: BEZEL, selectable: false, evented: false, shadow: dropShadow(),
-    })
-  );
+  const bezel = new Rect({
+    left: frameLeft, top: frameTop, width: screenW + pad * 2, height: screenH + pad * 2,
+    rx: radius, ry: radius, fill: BEZEL, selectable: false, evented: false, shadow: dropShadow(),
+  });
 
   const screenLeft = frameLeft + pad;
   const screenTop = frameTop + pad;
   const scale = screenW / imgW;
   img.set({
     left: screenLeft, top: screenTop, scaleX: scale, scaleY: scale, selectable: false, evented: false,
-    clipPath: new Rect({
-      left: screenLeft, top: screenTop, width: screenW, height: screenH,
-      rx: radius - pad / 2, ry: radius - pad / 2, absolutePositioned: true,
-    }),
+    clipPath: relClip(imgW, img.height ?? screenH / scale, screenW / scale, screenH / scale, (radius - pad / 2) / scale),
   });
-  canvas.add(img);
+  canvas.add(deviceGroup([bezel, img]));
 }
 
 // Landscape browser window: title-bar with traffic-light dots + screenshot below.
@@ -563,31 +667,25 @@ function drawBrowser(canvas: Canvas, img: FabricImage, imgW: number, imgH: numbe
   const top = Math.round((H - fh) / 2);
 
   // Window body + rounded clip.
-  canvas.add(
-    new Rect({
-      left, top, width: fw, height: fh, rx: radius, ry: radius, fill: "#18181b",
-      selectable: false, evented: false, shadow: dropShadow(),
-    })
-  );
+  const body = new Rect({
+    left, top, width: fw, height: fh, rx: radius, ry: radius, fill: "#18181b",
+    selectable: false, evented: false, shadow: dropShadow(),
+  });
   // Traffic lights.
-  ["#ff5f57", "#febc2e", "#28c840"].forEach((c, i) =>
-    canvas.add(
-      new Circle({
-        left: left + 20 + i * 24, top: top + fbar / 2 - 7, radius: 7, fill: c,
-        selectable: false, evented: false,
-      })
-    )
+  const dots = ["#ff5f57", "#febc2e", "#28c840"].map((c, i) =>
+    new Circle({
+      left: left + 20 + i * 24, top: top + fbar / 2 - 7, radius: 7, fill: c,
+      selectable: false, evented: false,
+    })
   );
 
   // Screenshot below the bar, clipped (top-rounded handled by body radius cover).
   const scale = fw / imgW;
   img.set({
     left, top: top + fbar, scaleX: scale, scaleY: scale, selectable: false, evented: false,
-    clipPath: new Rect({
-      left, top: top + fbar, width: fw, height: fh - fbar, absolutePositioned: true,
-    }),
+    clipPath: relClip(imgW, img.height ?? (fh - fbar) / scale, fw / scale, (fh - fbar) / scale, 0),
   });
-  canvas.add(img);
+  canvas.add(deviceGroup([body, ...dots, img]));
 }
 
 // Multi-source grid: 2-4 screenshots, each in a rounded browser-style card on
@@ -766,9 +864,146 @@ async function drawIsolate(
     cropX: Math.round(crop.x * imgW), cropY: Math.round(crop.y * imgH),
     width: cw, height: ch, left, top, scaleX: scale, scaleY: scale,
     selectable: false, evented: false, shadow: dropShadow(),
-    clipPath: new Rect({ left, top, width: dispW, height: dispH, rx: 18, ry: 18, absolutePositioned: true }),
+    clipPath: relClip(cw, ch, cw, ch, 18 / scale),
   });
-  canvas.add(card);
+  canvas.add(deviceGroup([card]));
+}
+
+// Shared offscreen 2d context for text metrics (matches Fabric's canvas text).
+let _measureCtx: CanvasRenderingContext2D | null = null;
+function measureCtx(): CanvasRenderingContext2D {
+  if (!_measureCtx) _measureCtx = document.createElement("canvas").getContext("2d")!;
+  return _measureCtx;
+}
+function measureTextWidth(text: string, fontSize: number, family: string, weight: string): number {
+  const ctx = measureCtx();
+  ctx.font = `${weight} ${fontSize}px ${family}`;
+  return ctx.measureText(text).width;
+}
+// Measured wrap height: greedily wrap words to `width`, count lines.
+function measureWrapHeight(text: string, width: number, fontSize: number, family: string, weight: string, lineHeight: number): number {
+  const ctx = measureCtx();
+  ctx.font = `${weight} ${fontSize}px ${family}`;
+  let lines = 1;
+  let cur = "";
+  for (const word of text.split(/\s+/)) {
+    const next = cur ? `${cur} ${word}` : word;
+    if (ctx.measureText(next).width > width && cur) { lines++; cur = word; }
+    else cur = next;
+  }
+  return Math.ceil(lines * fontSize * lineHeight);
+}
+
+// Social-post card (X / launch-tweet style). Drawn centered on the backdrop. The
+// captured screenshot embeds as the post media — the auto-from-URL differentiator.
+async function drawSocialCard(canvas: Canvas, card: SocialCard, screenshot: string, W: number, H: number) {
+  const dark = card.theme === "dark";
+  const cardBg = dark ? "#15202b" : "#ffffff";
+  const textCol = dark ? "#e7e9ea" : "#0f1419";
+  const muted = dark ? "#71767b" : "#536471";
+  const border = dark ? "#38444d" : "#cfd9de";
+  const accent = "#1d9bf0"; // X blue
+
+  // Card box: ~58% canvas width, centered. Media height is the flex slack so the
+  // whole card always fits within ~90% of the canvas height (no overflow).
+  const cw = Math.round(W * 0.58);
+  const pad = Math.round(cw * 0.045);
+  const left = Math.round((W - cw) / 2);
+  const avatarR = Math.round(cw * 0.05);
+
+  const bodyFont = Math.round(cw * 0.042);
+  const nameFont = Math.round(cw * 0.04);
+  const bodyW = cw - pad * 2;
+  const mediaW = bodyW;
+  // Body height from real measured wrap (canvas text metrics).
+  const bodyH = measureWrapHeight(card.body, bodyW, bodyFont, TITLE_FONTS.sans, "400", 1.35);
+  const headerH = avatarR * 2;
+  const actionsH = Math.round(cw * 0.06);
+  const gap = Math.round(pad * 0.7);
+  // Everything except the media; media absorbs remaining height up to a cap.
+  const fixedH = pad * 2 + headerH + gap + bodyH + (card.embedScreenshot ? gap : 0) + gap + actionsH;
+  const mediaH = card.embedScreenshot
+    ? Math.max(0, Math.min(Math.round(mediaW * 0.56), Math.round(H * 0.9) - fixedH))
+    : 0;
+  const ch = fixedH + mediaH;
+  const top = Math.round((H - ch) / 2);
+
+  // Card background + border + shadow.
+  canvas.add(new Rect({
+    left, top, width: cw, height: ch, rx: Math.round(cw * 0.03), ry: Math.round(cw * 0.03),
+    fill: cardBg, stroke: border, strokeWidth: 1, selectable: false, evented: false,
+    shadow: new Shadow({ color: "rgba(0,0,0,0.35)", blur: 50, offsetX: 0, offsetY: 24 }),
+  }));
+
+  // Header: avatar + name/handle.
+  const ax = left + pad;
+  const ay = top + pad;
+  if (card.avatar) {
+    const av = await loadImage(card.avatar);
+    const s = (avatarR * 2) / Math.max(av.width ?? 1, av.height ?? 1);
+    av.set({
+      left: ax, top: ay, scaleX: s, scaleY: s, selectable: false, evented: false,
+      clipPath: new Circle({ radius: Math.min(av.width ?? avatarR, av.height ?? avatarR) / 2, originX: "center", originY: "center" }),
+    });
+    canvas.add(av);
+  } else {
+    canvas.add(new Circle({ left: ax, top: ay, radius: avatarR, fill: accent, selectable: false, evented: false }));
+  }
+  const nameLeft = ax + avatarR * 2 + Math.round(pad * 0.6);
+  canvas.add(new Textbox(card.name, {
+    left: nameLeft, top: ay + Math.round(avatarR * 0.2), width: bodyW * 0.6, fontSize: nameFont,
+    fontFamily: TITLE_FONTS.sans, fontWeight: "800", fill: textCol, selectable: false, evented: false,
+  }));
+  canvas.add(new Textbox(card.handle.startsWith("@") ? card.handle : `@${card.handle}`, {
+    left: nameLeft, top: ay + Math.round(avatarR * 1.05), width: bodyW * 0.6, fontSize: Math.round(nameFont * 0.82),
+    fontFamily: TITLE_FONTS.sans, fill: muted, selectable: false, evented: false,
+  }));
+  if (card.verified) {
+    const nameW = measureTextWidth(card.name, nameFont, TITLE_FONTS.sans, "800");
+    const vx = nameLeft + nameW + Math.round(nameFont * 0.3);
+    canvas.add(new Circle({ left: vx, top: ay + Math.round(avatarR * 0.32), radius: Math.round(nameFont * 0.42), fill: accent, selectable: false, evented: false }));
+  }
+
+  // Body text.
+  const bodyTop = ay + headerH + gap;
+  canvas.add(new Textbox(card.body, {
+    left: ax, top: bodyTop, width: bodyW, fontSize: bodyFont, lineHeight: 1.35,
+    fontFamily: TITLE_FONTS.sans, fill: textCol, selectable: false, evented: false,
+  }));
+
+  // Embedded screenshot as post media (rounded, cover-fit, top-aligned).
+  if (card.embedScreenshot) {
+    const mediaTop = bodyTop + bodyH + gap;
+    const img = await loadImage(screenshot);
+    const iw = img.width ?? mediaW;
+    const ih = img.height ?? mediaH;
+    const cover = Math.max(mediaW / iw, mediaH / ih);
+    img.set({
+      left: ax + (mediaW - iw * cover) / 2, top: mediaTop, scaleX: cover, scaleY: cover,
+      selectable: false, evented: false,
+      clipPath: new Rect({ left: ax, top: mediaTop, width: mediaW, height: mediaH, rx: 18, ry: 18, absolutePositioned: true }),
+    });
+    canvas.add(img);
+    canvas.add(new Rect({
+      left: ax, top: mediaTop, width: mediaW, height: mediaH, rx: 18, ry: 18,
+      fill: "transparent", stroke: border, strokeWidth: 1, selectable: false, evented: false,
+    }));
+  }
+
+  // Action row: reply / repost / like with counts.
+  const actTop = top + ch - pad - Math.round(actionsH * 0.5);
+  const fmt = (n?: number) => (n == null ? "" : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
+  const actions: [string, number | undefined][] = [
+    ["\u{1F4AC}", card.replies], ["\u{1F501}", card.reposts], ["❤", card.likes],
+  ];
+  actions.forEach(([icon, n], i) => {
+    const x = ax + i * Math.round(bodyW / 3.2);
+    canvas.add(new Textbox(`${icon}  ${fmt(n)}`, {
+      left: x, top: actTop, width: Math.round(bodyW / 3.4), fontSize: Math.round(bodyFont * 0.78),
+      fontFamily: "system-ui, 'Apple Color Emoji', 'Segoe UI Emoji', sans-serif", fill: muted,
+      selectable: false, evented: false,
+    }));
+  });
 }
 
 /** Export the current canvas as a retina PNG and trigger a local download.
