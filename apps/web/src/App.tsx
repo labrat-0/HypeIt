@@ -235,6 +235,8 @@ export default function App() {
   const [background, setBackground] = useState<BgStyle>("gradient");
   const [deviceShadow, setDeviceShadow] = useState(1);
   const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const [tilt3d, setTilt3d] = useState(false);
   const [titlePos, setTitlePos] = useState<"top" | "bottom">("bottom");
   const [titleFont, setTitleFont] = useState<TitleFont>("mono");
   const [titleColor, setTitleColor] = useState("#fafafa");
@@ -405,6 +407,8 @@ export default function App() {
     setTitlePos(p.titlePos);
     setDeviceShadow(p.deviceShadow);
     setZoom(p.zoom);
+    setRotation(p.rotation ?? 0);
+    setTilt3d(p.tilt3d ?? false);
     if (p.colors) setColors(p.colors);
   }
   function applyMotionTemplate(template: (typeof MOTION_TEMPLATES)[number]) {
@@ -435,7 +439,7 @@ export default function App() {
       };
     }),
     ...PRESETS.map((p) => ({
-      name: p.name, kind: "style" as const,
+      name: p.name, kind: "style" as const, pro: p.pro,
       swatch: { colors: p.colors ?? colors, motion: "none" as BgMotion },
       apply: () => applyPreset(p),
     })),
@@ -448,7 +452,10 @@ export default function App() {
   ];
 
   function pickLook(item: LookItem) {
-    if (item.pro && !canUse("premiumEffects")) return; // paywall seam (no-op while IS_PRO)
+    if (item.pro && !canUse("premiumEffects")) {
+      flashPro(`"${item.name}" is a Pro look — upgrade to unlock premium templates.`);
+      return;
+    }
     item.apply();
     setActiveLook(item.name);
   }
@@ -530,7 +537,7 @@ export default function App() {
     const run = ++renderRun.current;
     const common = {
       colors, title, logo, logoPos, titleShadow, platform, crop,
-      background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset, hypeLayers,
+      background, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers,
       watermark: account?.plan !== "pro", // free + signed-out get the tiled mark
     };
     if (isCombined) {
@@ -553,7 +560,7 @@ export default function App() {
         if (run !== renderRun.current && studio.current && latestRender.current) renderMockup(studio.current, latestRender.current);
       });
     }
-  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan]);
+  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan]);
 
   // Live background-motion preview: animate the overlay canvas over the static
   // Fabric mockup, reusing the exact draw fn the GIF export uses so they match.
@@ -1201,7 +1208,7 @@ export default function App() {
           )}
           <label className="block text-xs text-zinc-600">Backdrop</label>
           <div className="grid grid-cols-3 gap-1">
-            {(["gradient", "solid", "radial", "grid", "burst", "glass", "dots"] as BgStyle[]).map((b) => (
+            {(["gradient", "solid", "radial", "grid", "burst", "glass", "dots", "vignette", "neon", "mesh"] as BgStyle[]).map((b) => (
               <button key={b} onClick={() => setBackground(b)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${background === b ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
                 {b}
               </button>
@@ -1220,8 +1227,19 @@ export default function App() {
           </div>
           <div>
             <label className="text-xs text-zinc-600 block mb-1">Device size</label>
-            <input type="range" min="0.7" max="1.15" step="0.05" value={zoom} onChange={(e) => setZoom(parseFloat(e.target.value))} className="w-full" />
+            <input type="range" min="0.5" max="2" step="0.05" value={zoom} onChange={(e) => setZoom(parseFloat(e.target.value))} className="w-full" />
             <span className="text-xs text-zinc-600">{(zoom * 100).toFixed(0)}%</span>
+          </div>
+          <div>
+            <label className="text-xs text-zinc-600 block mb-1">Rotation</label>
+            <input type="range" min="-30" max="30" step="1" value={rotation} onChange={(e) => setRotation(parseInt(e.target.value))} className="w-full" />
+            <span className="text-xs text-zinc-600">{rotation}°</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <label className="text-xs text-zinc-600">3D tilt</label>
+            <button onClick={() => setTilt3d((v) => !v)} className={`text-xs rounded px-2 py-1 border transition ${tilt3d ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
+              {tilt3d ? "On" : "Off"}
+            </button>
           </div>
           <div>
             <label className="text-xs text-zinc-600 block mb-1">Device shadow</label>
