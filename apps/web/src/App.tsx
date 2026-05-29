@@ -101,14 +101,14 @@ const MOTION_TEMPLATES: { name: string; motion: BgMotion; background: BgStyle; e
   // Appended (indices 8+) — keep existing indices stable for TEMPLATE_PACKS refs.
   { name: "Starfield", motion: "starfield", background: "radial", effect: "float", intensity: 0.8, colors: ["#a855f7", "#020617"] },
   { name: "Confetti", motion: "confetti", background: "burst", effect: "pop", intensity: 0.9, colors: ["#f97316", "#111827"] },
-  { name: "Bokeh", motion: "bokeh", background: "glass", effect: "drift", intensity: 0.75, colors: ["#22d3ee", "#0f172a"] },
+  { name: "Neon Wave", motion: "neonwave", background: "neon", effect: "drift", intensity: 0.8, colors: ["#22d3ee", "#0f172a"] },
   { name: "Spectrum", motion: "colorcycle", background: "gradient", effect: "pulse", intensity: 0.7, colors: ["#6366f1", "#0f172a"] },
   { name: "Matrix", motion: "dotdrift", background: "dots", effect: "slide", intensity: 0.6, colors: ["#34d399", "#020617"] },
   { name: "Fireworks", motion: "fireworks", background: "radial", effect: "pop", intensity: 0.9, colors: ["#f43f5e", "#facc15"] },
   { name: "Ripple", motion: "ripple", background: "glass", effect: "pulse", intensity: 0.7, colors: ["#38bdf8", "#0f172a"] },
   // Appended (indices 15+) — use the premium backdrops. Keep indices stable.
   { name: "Neon Pulse", motion: "ripple", background: "neon", effect: "pulse", intensity: 0.8, colors: ["#0f0524", "#1e0a3c"] },
-  { name: "Cinema", motion: "bokeh", background: "vignette", effect: "drift", intensity: 0.6, colors: ["#1c1917", "#000000"] },
+  { name: "Cinema", motion: "colorcycle", background: "vignette", effect: "drift", intensity: 0.5, colors: ["#1c1917", "#000000"] },
   { name: "Holo Drift", motion: "colorcycle", background: "mesh", effect: "float", intensity: 0.7, colors: ["#312e81", "#0f172a"] },
 ];
 const HYPE_PALETTES = [
@@ -1414,7 +1414,7 @@ export default function App() {
           <div>
             <label className="mb-1 block text-xs text-zinc-600">Moving background</label>
             <div className="grid grid-cols-3 gap-1">
-              {(["none", "aurora", "sparkle", "lightning", "sweep", "grain", "starfield", "confetti", "bokeh", "colorcycle", "dotdrift", "fireworks", "ripple"] as BgMotion[]).map((motion) => (
+              {(["none", "aurora", "sparkle", "lightning", "sweep", "grain", "starfield", "confetti", "colorcycle", "neonwave", "colorrays", "dotdrift", "dotwave", "dotscan", "fireworks", "ripple"] as BgMotion[]).map((motion) => (
                 <button key={motion} onClick={() => setBgMotion(motion)} className={`rounded border px-2 py-1.5 text-xs capitalize transition ${bgMotion === motion ? "border-zinc-100 bg-zinc-100 text-zinc-950 font-semibold" : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-600"}`}>
                   {motion}
                 </button>
