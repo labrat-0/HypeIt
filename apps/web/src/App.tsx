@@ -980,9 +980,10 @@ export default function App() {
 
       {/* Studio: [ Sources | Canvas | Style ] on desktop. */}
       <div className="flex-1 flex flex-col lg:flex-row px-4 py-6 max-w-[90rem] mx-auto w-full gap-6">
-        {/* Left — Sources / pages / logo (desktop) */}
+        {/* Left — Sources / pages / logo / layout (desktop) */}
         <aside className={`hidden lg:block w-60 shrink-0 space-y-4 overflow-y-auto max-h-[calc(100vh-220px)] ${isReady ? "" : "opacity-40 pointer-events-none"}`}>
           {SourcesPanel()}
+          {LayoutPanel()}
         </aside>
 
         {/* Center — canvas + loader */}
@@ -1023,6 +1024,7 @@ export default function App() {
 
           <div className={`lg:hidden rounded-lg border border-zinc-800 bg-zinc-950/80 p-4 space-y-5 ${isReady ? "" : "opacity-40 pointer-events-none"}`}>
             {SourcesPanel()}
+            {LayoutPanel()}
             <div className="border-t border-zinc-800 pt-4 space-y-4">{StylePanel()}</div>
           </div>
         </div>
@@ -1259,6 +1261,58 @@ export default function App() {
   }
 
   // ---- Right panel: global styling + share ----
+  // Layout & Effects lives in the LEFT column alongside pages/logo (size, tilt,
+  // shadows, credit) — separate from the right-column style panels.
+  function LayoutPanel() {
+    return (
+      <PanelSection title="Layout & Effects" index={10} isActive={activeSectionIndex === 10} onOpen={() => setActiveSectionIndex(10)}>
+        <label className="block text-xs text-zinc-600">Title Position</label>
+        <div className="grid grid-cols-2 gap-1">
+          {(["top", "bottom"] as const).map((p) => (
+            <button key={p} onClick={() => setTitlePos(p)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${titlePos === p ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
+              {p}
+            </button>
+          ))}
+        </div>
+        <div>
+          <label className="text-xs text-zinc-600 block mb-1">Device size</label>
+          <input type="range" min="0.5" max="2" step="0.05" value={zoom} onChange={(e) => setZoom(parseFloat(e.target.value))} className="w-full" />
+          <span className="text-xs text-zinc-600">{(zoom * 100).toFixed(0)}%</span>
+        </div>
+        <div>
+          <label className="text-xs text-zinc-600 block mb-1">Rotation</label>
+          <input type="range" min="-30" max="30" step="1" value={rotation} onChange={(e) => setRotation(parseInt(e.target.value))} className="w-full" />
+          <span className="text-xs text-zinc-600">{rotation}°</span>
+        </div>
+        <div className="flex items-center justify-between">
+          <label className="text-xs text-zinc-600">3D tilt</label>
+          <button onClick={() => setTilt3d((v) => !v)} className={`text-xs rounded px-2 py-1 border transition ${tilt3d ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
+            {tilt3d ? "On" : "Off"}
+          </button>
+        </div>
+        <div>
+          <label className="text-xs text-zinc-600 block mb-1">Device shadow</label>
+          <input type="range" min="0" max="1" step="0.1" value={deviceShadow} onChange={(e) => setDeviceShadow(parseFloat(e.target.value))} className="w-full" />
+          <span className="text-xs text-zinc-600">{(deviceShadow * 100).toFixed(0)}%</span>
+        </div>
+        <div>
+          <label className="text-xs text-zinc-600 block mb-1">Title shadow</label>
+          <input type="range" min="0" max="1" step="0.1" value={titleShadow} onChange={(e) => setTitleShadow(parseFloat(e.target.value))} className="w-full" />
+          <span className="text-xs text-zinc-600">{(titleShadow * 100).toFixed(0)}%</span>
+        </div>
+        <div className="flex items-center justify-between border-t border-zinc-900 pt-2">
+          <span className="text-xs text-zinc-400">"made with HypeIt" tag <span className="rounded bg-amber-400/90 px-1 text-[8px] font-bold text-amber-950">PRO</span></span>
+          <button
+            onClick={() => credit ? gatePro("removeCredit", "Hiding the tag", () => setCredit(false)) : setCredit(true)}
+            className={`text-xs rounded px-2 py-1 border transition ${credit ? "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600" : "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"}`}
+          >
+            {credit ? "Shown" : "Hidden"}
+          </button>
+        </div>
+      </PanelSection>
+    );
+  }
+
   function StylePanel() {
     return (
       <>
@@ -1444,55 +1498,9 @@ export default function App() {
           </div>
         </PanelSection>
 
-        <PanelSection title="Layout & Effects" index={10} isActive={activeSectionIndex === 10} onOpen={() => setActiveSectionIndex(10)}>
-          <label className="block text-xs text-zinc-600">Title Position</label>
-          <div className="grid grid-cols-2 gap-1">
-            {(["top", "bottom"] as const).map((p) => (
-              <button key={p} onClick={() => setTitlePos(p)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${titlePos === p ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
-                {p}
-              </button>
-            ))}
-          </div>
-          <div>
-            <label className="text-xs text-zinc-600 block mb-1">Device size</label>
-            <input type="range" min="0.5" max="2" step="0.05" value={zoom} onChange={(e) => setZoom(parseFloat(e.target.value))} className="w-full" />
-            <span className="text-xs text-zinc-600">{(zoom * 100).toFixed(0)}%</span>
-          </div>
-          <div>
-            <label className="text-xs text-zinc-600 block mb-1">Rotation</label>
-            <input type="range" min="-30" max="30" step="1" value={rotation} onChange={(e) => setRotation(parseInt(e.target.value))} className="w-full" />
-            <span className="text-xs text-zinc-600">{rotation}°</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <label className="text-xs text-zinc-600">3D tilt</label>
-            <button onClick={() => setTilt3d((v) => !v)} className={`text-xs rounded px-2 py-1 border transition ${tilt3d ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
-              {tilt3d ? "On" : "Off"}
-            </button>
-          </div>
-          <div>
-            <label className="text-xs text-zinc-600 block mb-1">Device shadow</label>
-            <input type="range" min="0" max="1" step="0.1" value={deviceShadow} onChange={(e) => setDeviceShadow(parseFloat(e.target.value))} className="w-full" />
-            <span className="text-xs text-zinc-600">{(deviceShadow * 100).toFixed(0)}%</span>
-          </div>
-          <div>
-            <label className="text-xs text-zinc-600 block mb-1">Title shadow</label>
-            <input type="range" min="0" max="1" step="0.1" value={titleShadow} onChange={(e) => setTitleShadow(parseFloat(e.target.value))} className="w-full" />
-            <span className="text-xs text-zinc-600">{(titleShadow * 100).toFixed(0)}%</span>
-          </div>
-          <div className="flex items-center justify-between border-t border-zinc-900 pt-2">
-            <span className="text-xs text-zinc-400">"made with HypeIt" tag <span className="rounded bg-amber-400/90 px-1 text-[8px] font-bold text-amber-950">PRO</span></span>
-            <button
-              onClick={() => credit ? gatePro("removeCredit", "Hiding the tag", () => setCredit(false)) : setCredit(true)}
-              className={`text-xs rounded px-2 py-1 border transition ${credit ? "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600" : "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"}`}
-            >
-              {credit ? "Shown" : "Hidden"}
-            </button>
-          </div>
-        </PanelSection>
-
         <PanelSection title="GIF Animation" index={11} isActive={activeSectionIndex === 11} onOpen={() => setActiveSectionIndex(11)}>
           <div className="grid grid-cols-3 gap-1">
-            {(["float", "pop", "spotlight", "drift", "pulse", "slide"] as AnimationEffect[]).map((effect) => (
+            {(["float", "pop", "spotlight", "drift", "pulse", "slide", "zoom", "swing", "bounce", "fade", "glide"] as AnimationEffect[]).map((effect) => (
               <button key={effect} onClick={() => setAnimationEffect(effect)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${animationEffect === effect ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
                 {effect}
               </button>
