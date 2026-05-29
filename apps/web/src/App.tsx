@@ -237,6 +237,16 @@ export default function App() {
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [tilt3d, setTilt3d] = useState(false);
+  // Social-post card mode (renders an X launch-tweet card instead of a device).
+  // The card itself is free (watermarked when not Pro); animated + clean export
+  // ride the existing GIF/MP4 + watermark gates.
+  const [socialMode, setSocialMode] = useState(false);
+  const [cardTheme, setCardTheme] = useState<"light" | "dark">("dark");
+  const [cardName, setCardName] = useState("");
+  const [cardHandle, setCardHandle] = useState("");
+  const [cardBody, setCardBody] = useState("");
+  const [cardVerified, setCardVerified] = useState(true);
+  const [cardEmbed, setCardEmbed] = useState(true);
   const [titlePos, setTitlePos] = useState<"top" | "bottom">("bottom");
   const [titleFont, setTitleFont] = useState<TitleFont>("mono");
   const [titleColor, setTitleColor] = useState("#fafafa");
@@ -554,13 +564,27 @@ export default function App() {
       const c = captures[activeSlide] ?? captures[0];
       const f = frames[activeSlide] ?? "phone";
       const screenshot = f === "phone" ? c.shots.mobile : c.shots.desktop;
-      const opts = { ...common, screenshot, frame: f };
+      const socialCard = socialMode
+        ? {
+            network: "x" as const,
+            theme: cardTheme,
+            name: cardName || c.brand.title || c.host,
+            handle: cardHandle || c.host.replace(/^www\./, "").split(".")[0],
+            body: cardBody || c.brand.headline || c.brand.title || "",
+            avatar: siteLogo || logo,
+            verified: cardVerified,
+            embedScreenshot: cardEmbed,
+            replies: 18, reposts: 124, likes: 980,
+          }
+        : undefined;
+      // Embed the desktop shot in the card (landscape reads better as media).
+      const opts = { ...common, screenshot: socialMode ? c.shots.desktop : screenshot, frame: f, socialCard };
       latestRender.current = opts;
       renderMockup(studio.current, opts).then(() => {
         if (run !== renderRun.current && studio.current && latestRender.current) renderMockup(studio.current, latestRender.current);
       });
     }
-  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan]);
+  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo]);
 
   // Live background-motion preview: animate the overlay canvas over the static
   // Fabric mockup, reusing the exact draw fn the GIF export uses so they match.
@@ -657,6 +681,12 @@ export default function App() {
       setActiveSlide(0);
       setColors(pickColors(r.brand.dominantColors));
       setTitle(r.brand.title || "");
+      // Auto-fill the social card from brand data (editable afterwards).
+      const brandName = r.brand.title?.split(/[|–—\-·]/)[0].trim() || r.host;
+      const baseHandle = r.host.replace(/^www\./, "").split(".")[0];
+      setCardName(brandName);
+      setCardHandle(baseHandle);
+      setCardBody(r.brand.headline || r.brand.description || `We just shipped ${brandName} \u{1F680}`);
       setLogo(null);
       setSiteLogo(null);
       setHypeLayers(autoHypeTemplate(r.brand.title || "Built for launch"));
@@ -1117,12 +1147,50 @@ export default function App() {
 
         {!isCombined && (
           <PanelSection title="Frame" index={5} isActive={activeSectionIndex === 5} onOpen={() => setActiveSectionIndex(5)}>
-            <div className="grid grid-cols-2 gap-1">
+            <div className={`grid grid-cols-2 gap-1 ${socialMode ? "opacity-40 pointer-events-none" : ""}`}>
               {(["phone", "tablet", "browser", "isolate"] as FrameKind[]).map((f) => (
                 <button key={f} onClick={() => setActiveFrame(f)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${activeFrame === f ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
                   {f}
                 </button>
               ))}
+            </div>
+
+            <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-semibold text-zinc-200">Social card</span>
+                  <span className="ml-1.5 text-[9px] uppercase tracking-wide text-emerald-500">Free</span>
+                </div>
+                <button onClick={() => setSocialMode((v) => !v)} className={`text-xs rounded px-2.5 py-1 border transition ${socialMode ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
+                  {socialMode ? "On" : "Off"}
+                </button>
+              </div>
+
+              {socialMode && (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-1">
+                    {(["dark", "light"] as const).map((t) => (
+                      <button key={t} onClick={() => setCardTheme(t)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${cardTheme === t ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input value={cardName} onChange={(e) => setCardName(e.target.value)} placeholder="Name" className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
+                    <input value={cardHandle} onChange={(e) => setCardHandle(e.target.value)} placeholder="handle" className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
+                  </div>
+                  <textarea value={cardBody} onChange={(e) => setCardBody(e.target.value)} placeholder="Post text" rows={2} className="w-full resize-none bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
+                  <div className="grid grid-cols-2 gap-1">
+                    <button onClick={() => setCardVerified((v) => !v)} className={`text-xs rounded px-2 py-1.5 border transition ${cardVerified ? "bg-sky-500/15 text-sky-300 border-sky-700" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-600"}`}>
+                      {cardVerified ? "✓ Verified" : "Verified off"}
+                    </button>
+                    <button onClick={() => setCardEmbed((v) => !v)} className={`text-xs rounded px-2 py-1.5 border transition ${cardEmbed ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
+                      {cardEmbed ? "Embed shot" : "No media"}
+                    </button>
+                  </div>
+                  <p className="text-[10px] leading-relaxed text-zinc-600">Clean export + animated card are <span className="text-amber-400">Pro</span>. Free cards carry the HypeIt mark.</p>
+                </div>
+              )}
             </div>
           </PanelSection>
         )}
