@@ -942,8 +942,8 @@ export default function App() {
           {isReady && (
             <div className="mx-auto w-full lg:max-w-3xl rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wide text-zinc-300">One-tap looks</span>
-                <span className="text-[10px] text-zinc-600">tap to apply instantly</span>
+                <span className="text-xs font-bold uppercase tracking-wide text-zinc-300">⚡ Quick Hype</span>
+                <span className="text-[10px] text-zinc-600">tap to apply · swipe →</span>
               </div>
               <LooksCarousel items={featuredLooks} activeName={activeLook} onPick={pickLook} />
             </div>
@@ -1191,20 +1191,62 @@ export default function App() {
     return (
       <>
         <PanelSection title="Platform" index={3} isActive={activeSectionIndex === 3} onOpen={() => setActiveSectionIndex(3)}>
-          <div className="space-y-1">
-            {(Object.keys(PLATFORMS) as PlatformKey[]).map((k) => (
-              <button key={k} onClick={() => setPlatform(k)} className={`w-full text-left text-xs rounded px-2 py-1.5 border transition ${platform === k ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
-                {PLATFORMS[k].label}
-              </button>
-            ))}
+          <p className="mb-1.5 text-[10px] text-zinc-600">Output size — matches where you'll post.</p>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(Object.keys(PLATFORMS) as PlatformKey[]).map((k) => {
+              const p = PLATFORMS[k];
+              const on = platform === k;
+              const short = k === "producthunt" ? "Product Hunt" : k === "twitter" ? "X" : "Instagram";
+              const ratio = p.label.split("·")[1]?.trim() ?? "";
+              return (
+                <button key={k} onClick={() => setPlatform(k)} title={`${short} · ${p.width}×${p.height}`}
+                  className={`flex flex-col items-center gap-1.5 rounded-lg border px-1 py-2 transition ${on ? "bg-zinc-100 border-zinc-100" : "bg-zinc-900 border-zinc-800 hover:border-zinc-600"}`}>
+                  <span className="flex h-7 w-full items-center justify-center">
+                    <span style={{ aspectRatio: `${p.width}/${p.height}` }} className={`block h-7 max-w-full rounded-[3px] border ${on ? "border-zinc-400 bg-zinc-400/70" : "border-zinc-600 bg-zinc-700"}`} />
+                  </span>
+                  <span className={`text-[10px] font-semibold leading-none ${on ? "text-zinc-950" : "text-zinc-200"}`}>{short === "Product Hunt" ? "PH" : short === "Instagram" ? "IG" : "X"}</span>
+                  <span className={`text-[8px] leading-none ${on ? "text-zinc-600" : "text-zinc-500"}`}>{ratio}</span>
+                </button>
+              );
+            })}
           </div>
         </PanelSection>
 
-        <PanelSection title="Quick Hype" index={4} isActive={activeSectionIndex === 4} onOpen={() => setActiveSectionIndex(4)}>
-          <label className="mb-2 block text-xs text-zinc-600">Swipe looks — packs, styles &amp; motion</label>
-          <LooksCarousel items={looks} activeName={activeLook} onPick={pickLook} />
-          <p className="mt-1 text-[10px] text-zinc-600">Scroll, swipe, or use ‹ › — applies live.</p>
-        </PanelSection>
+        {!isCombined && (
+          <PanelSection title="Social Card" index={4} isActive={activeSectionIndex === 4} onOpen={() => setActiveSectionIndex(4)}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-zinc-400">Render as an X launch-card <span className="text-[9px] uppercase tracking-wide text-emerald-500">Free</span></span>
+              <button onClick={() => setSocialMode((v) => !v)} className={`text-xs rounded px-3 py-1 border transition ${socialMode ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
+                {socialMode ? "On" : "Off"}
+              </button>
+            </div>
+            {socialMode && (
+              <div className="space-y-2 pt-1">
+                <div className="grid grid-cols-2 gap-1">
+                  {(["dark", "light"] as const).map((t) => (
+                    <button key={t} onClick={() => setCardTheme(t)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${cardTheme === t ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <input value={cardName} onChange={(e) => setCardName(e.target.value)} placeholder="Name" className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
+                  <input value={cardHandle} onChange={(e) => setCardHandle(e.target.value)} placeholder="handle" className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
+                </div>
+                <textarea value={cardBody} onChange={(e) => setCardBody(e.target.value)} placeholder="Post text" rows={2} className="w-full resize-none bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
+                <div className="grid grid-cols-2 gap-1">
+                  <button onClick={() => setCardVerified((v) => !v)} className={`text-xs rounded px-2 py-1.5 border transition ${cardVerified ? "bg-sky-500/15 text-sky-300 border-sky-700" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-600"}`}>
+                    {cardVerified ? "✓ Verified" : "Verified off"}
+                  </button>
+                  <button onClick={() => setCardEmbed((v) => !v)} className={`text-xs rounded px-2 py-1.5 border transition ${cardEmbed ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
+                    {cardEmbed ? "Embed shot" : "No media"}
+                  </button>
+                </div>
+                <p className="text-[10px] leading-relaxed text-zinc-600">Clean export + animated card are <span className="text-amber-400">Pro</span>. Free cards carry the HypeIt mark.</p>
+              </div>
+            )}
+          </PanelSection>
+        )}
 
         {HypeLayersPanel()}
 
@@ -1216,44 +1258,6 @@ export default function App() {
                   {f}
                 </button>
               ))}
-            </div>
-
-            <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-semibold text-zinc-200">Social card</span>
-                  <span className="ml-1.5 text-[9px] uppercase tracking-wide text-emerald-500">Free</span>
-                </div>
-                <button onClick={() => setSocialMode((v) => !v)} className={`text-xs rounded px-2.5 py-1 border transition ${socialMode ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
-                  {socialMode ? "On" : "Off"}
-                </button>
-              </div>
-
-              {socialMode && (
-                <div className="space-y-2">
-                  <div className="grid grid-cols-2 gap-1">
-                    {(["dark", "light"] as const).map((t) => (
-                      <button key={t} onClick={() => setCardTheme(t)} className={`text-xs rounded px-2 py-1.5 border capitalize transition ${cardTheme === t ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
-                        {t}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <input value={cardName} onChange={(e) => setCardName(e.target.value)} placeholder="Name" className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
-                    <input value={cardHandle} onChange={(e) => setCardHandle(e.target.value)} placeholder="handle" className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
-                  </div>
-                  <textarea value={cardBody} onChange={(e) => setCardBody(e.target.value)} placeholder="Post text" rows={2} className="w-full resize-none bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600" />
-                  <div className="grid grid-cols-2 gap-1">
-                    <button onClick={() => setCardVerified((v) => !v)} className={`text-xs rounded px-2 py-1.5 border transition ${cardVerified ? "bg-sky-500/15 text-sky-300 border-sky-700" : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-600"}`}>
-                      {cardVerified ? "✓ Verified" : "Verified off"}
-                    </button>
-                    <button onClick={() => setCardEmbed((v) => !v)} className={`text-xs rounded px-2 py-1.5 border transition ${cardEmbed ? "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold" : "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600"}`}>
-                      {cardEmbed ? "Embed shot" : "No media"}
-                    </button>
-                  </div>
-                  <p className="text-[10px] leading-relaxed text-zinc-600">Clean export + animated card are <span className="text-amber-400">Pro</span>. Free cards carry the HypeIt mark.</p>
-                </div>
-              )}
             </div>
           </PanelSection>
         )}
