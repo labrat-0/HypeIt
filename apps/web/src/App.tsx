@@ -105,6 +105,10 @@ const MOTION_TEMPLATES: { name: string; motion: BgMotion; background: BgStyle; e
   { name: "Matrix", motion: "dotdrift", background: "dots", effect: "slide", intensity: 0.6, colors: ["#34d399", "#020617"] },
   { name: "Fireworks", motion: "fireworks", background: "radial", effect: "pop", intensity: 0.9, colors: ["#f43f5e", "#facc15"] },
   { name: "Ripple", motion: "ripple", background: "glass", effect: "pulse", intensity: 0.7, colors: ["#38bdf8", "#0f172a"] },
+  // Appended (indices 15+) — use the premium backdrops. Keep indices stable.
+  { name: "Neon Pulse", motion: "ripple", background: "neon", effect: "pulse", intensity: 0.8, colors: ["#0f0524", "#1e0a3c"] },
+  { name: "Cinema", motion: "bokeh", background: "vignette", effect: "drift", intensity: 0.6, colors: ["#1c1917", "#000000"] },
+  { name: "Holo Drift", motion: "colorcycle", background: "mesh", effect: "float", intensity: 0.7, colors: ["#312e81", "#0f172a"] },
 ];
 const HYPE_PALETTES = [
   { name: "Volt", accent: "#facc15", ink: "#111827", soft: "#ffffff" },
@@ -112,16 +116,35 @@ const HYPE_PALETTES = [
   { name: "Mint", accent: "#34d399", ink: "#052e2b", soft: "#ffffff" },
   { name: "Sky", accent: "#38bdf8", ink: "#082f49", soft: "#ffffff" },
   { name: "Plum", accent: "#c084fc", ink: "#1e102f", soft: "#ffffff" },
+  // Appended (indices 5+).
+  { name: "Sunset", accent: "#fb923c", ink: "#431407", soft: "#ffffff" },
+  { name: "Ink", accent: "#e5e7eb", ink: "#0a0a0a", soft: "#ffffff" },
+  { name: "Forest", accent: "#22c55e", ink: "#052e16", soft: "#ffffff" },
+  { name: "Royal", accent: "#818cf8", ink: "#1e1b4b", soft: "#ffffff" },
 ];
-const TEMPLATE_PACKS: { name: string; layer: "launch" | "sale" | "feature" | "social" | "premium"; palette: number; motion: number; platform?: PlatformKey; frame?: FrameKind }[] = [
+const TEMPLATE_PACKS: { name: string; layer: "launch" | "sale" | "feature" | "social" | "premium"; palette: number; motion: number; platform?: PlatformKey; frame?: FrameKind; pro?: boolean; social?: boolean }[] = [
   { name: "Fresh Launch", layer: "launch", palette: 0, motion: 0, platform: "twitter", frame: "phone" },
   { name: "Deal Post", layer: "sale", palette: 1, motion: 3, platform: "instagram", frame: "phone" },
   { name: "Feature Glow", layer: "feature", palette: 2, motion: 1, platform: "twitter", frame: "browser" },
   { name: "Social Ready", layer: "social", palette: 3, motion: 2, platform: "instagram", frame: "phone" },
-  { name: "Premium Drop", layer: "premium", palette: 4, motion: 4, platform: "producthunt", frame: "tablet" },
+  { name: "Premium Drop", layer: "premium", palette: 4, motion: 4, platform: "producthunt", frame: "tablet", pro: true },
   { name: "Story Sale", layer: "sale", palette: 0, motion: 6, platform: "instagram", frame: "phone" },
   { name: "App Launch", layer: "launch", palette: 3, motion: 5, platform: "twitter", frame: "phone" },
   { name: "Clean Proof", layer: "feature", palette: 2, motion: 7, platform: "producthunt", frame: "browser" },
+  // New free packs.
+  { name: "Sunset Drop", layer: "launch", palette: 5, motion: 1, platform: "instagram", frame: "phone" },
+  { name: "Mono Proof", layer: "feature", palette: 6, motion: 4, platform: "twitter", frame: "browser" },
+  { name: "Growth Stat", layer: "feature", palette: 7, motion: 12, platform: "twitter", frame: "browser" },
+  { name: "Big Sale", layer: "sale", palette: 5, motion: 9, platform: "instagram", frame: "phone" },
+  // One-tap social launch cards (free).
+  { name: "Tweet Launch", layer: "social", palette: 3, motion: 2, platform: "twitter", frame: "browser", social: true },
+  { name: "Tweet Deal", layer: "sale", palette: 1, motion: 0, platform: "twitter", frame: "browser", social: true },
+  // New Pro packs (premium backdrops).
+  { name: "Neon Night", layer: "premium", palette: 8, motion: 15, platform: "twitter", frame: "phone", pro: true },
+  { name: "Cinematic", layer: "premium", palette: 6, motion: 16, platform: "producthunt", frame: "browser", pro: true },
+  { name: "Holo Launch", layer: "launch", palette: 8, motion: 17, platform: "instagram", frame: "phone", pro: true },
+  { name: "Spotlight Pro", layer: "premium", palette: 4, motion: 14, platform: "twitter", frame: "tablet", pro: true },
+  { name: "Tweet Premium", layer: "premium", palette: 8, motion: 15, platform: "twitter", frame: "browser", pro: true, social: true },
 ];
 const ARROW_GLYPHS = ["↘", "↗", "↙", "↖", "→", "←", "↑", "↓", "➜", "➤", "⮕", "👉"];
 const EMOJI_GLYPHS = ["🔥", "✨", "🚀", "⭐", "💎", "✅", "🎉", "⚡", "👀", "🏆", "💰", "❤️"];
@@ -425,6 +448,8 @@ export default function App() {
     if (pack.frame && !isCombined) setActiveFrame(pack.frame);
     applyMotionTemplate(MOTION_TEMPLATES[pack.motion]);
     applyLayerTemplate(pack.layer, HYPE_PALETTES[pack.palette], mode);
+    // Social packs flip to the launch-card; others ensure device mode.
+    setSocialMode(!!pack.social);
   }
 
   // Unified "Looks" catalog for the carousel: full template packs, then style-only
@@ -434,7 +459,7 @@ export default function App() {
     ...TEMPLATE_PACKS.map((p) => {
       const m = MOTION_TEMPLATES[p.motion];
       return {
-        name: p.name, kind: "pack" as const, pro: p.layer === "premium",
+        name: p.name, kind: "pack" as const, pro: p.pro ?? p.layer === "premium",
         swatch: { colors: m.colors ?? colors, motion: m.motion },
         apply: () => applyTemplatePack(p),
       };
@@ -451,6 +476,12 @@ export default function App() {
       apply: () => applyMotionTemplate(m),
     })),
   ];
+
+  // Featured one-tap looks for the hoisted strip under the canvas — packs only,
+  // free first then Pro, for the fastest possible hyping.
+  const featuredLooks = looks
+    .filter((l) => l.kind === "pack")
+    .sort((a, b) => Number(!!a.pro) - Number(!!b.pro));
 
   function pickLook(item: LookItem) {
     if (item.pro && !canUse("premiumEffects")) {
@@ -881,6 +912,16 @@ export default function App() {
               )}
             </div>
           </div>
+
+          {isReady && (
+            <div className="mx-auto w-full lg:max-w-3xl rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wide text-zinc-300">One-tap looks</span>
+                <span className="text-[10px] text-zinc-600">tap to apply instantly</span>
+              </div>
+              <LooksCarousel items={featuredLooks} activeName={activeLook} onPick={pickLook} />
+            </div>
+          )}
 
           <div className={`lg:hidden rounded-lg border border-zinc-800 bg-zinc-950/80 p-4 space-y-5 ${isReady ? "" : "opacity-40 pointer-events-none"}`}>
             {SourcesPanel()}
