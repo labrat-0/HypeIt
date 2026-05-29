@@ -78,6 +78,7 @@ export interface MockupOptions {
   hypeLayers?: HypeLayer[];
   watermark?: boolean; // free/signed-out: tile a diagonal "HypeIt" mark over the output
   credit?: boolean; // small "made with HypeIt" pill, bottom-right (default true; Pro can hide)
+  proPreview?: boolean; // free user previewing a Pro look — stamp a PRO badge
   socialCard?: SocialCard; // when set, render a social-post card INSTEAD of a device
 }
 
@@ -169,6 +170,7 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
       canvas.add(wm);
     }
     if (opts.credit !== false) drawCredit(canvas, W, H);
+    if (opts.proPreview) drawProBadge(canvas, W);
     canvas.renderAll();
     return;
   }
@@ -248,6 +250,7 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
   }
 
   if (opts.credit !== false) drawCredit(canvas, W, H);
+  if (opts.proPreview) drawProBadge(canvas, W);
 
   canvas.renderAll();
 }
@@ -272,6 +275,30 @@ function drawCredit(canvas: Canvas, W: number, H: number) {
   canvas.add(new Textbox(text, {
     left: left + padX, top: top + padY, width: tw + 4, fontSize: fs,
     fontFamily: TITLE_FONTS.sans, fontWeight: "700", fill: "rgba(255,255,255,0.92)",
+    selectable: false, evented: false,
+  }));
+}
+
+// "PRO" badge stamped when a free user previews a Pro look (top-right).
+function drawProBadge(canvas: Canvas, W: number) {
+  const fs = Math.max(20, Math.round(W * 0.02));
+  const padX = Math.round(fs * 0.6);
+  const padY = Math.round(fs * 0.35);
+  const text = "PRO PREVIEW";
+  const tw = measureTextWidth(text, fs, TITLE_FONTS.sans, "800");
+  const w = tw + padX * 2;
+  const h = fs + padY * 2;
+  const margin = Math.round(W * 0.02);
+  const left = W - w - margin;
+  const top = margin;
+  canvas.add(new Rect({
+    left, top, width: w, height: h, rx: Math.round(h * 0.28), ry: Math.round(h * 0.28),
+    fill: "#f59e0b", selectable: false, evented: false,
+    shadow: new Shadow({ color: "rgba(0,0,0,0.4)", blur: 16, offsetX: 0, offsetY: 4 }),
+  }));
+  canvas.add(new Textbox(text, {
+    left: left + padX, top: top + padY, width: tw + 4, fontSize: fs,
+    fontFamily: TITLE_FONTS.sans, fontWeight: "800", fill: "#3a2206",
     selectable: false, evented: false,
   }));
 }

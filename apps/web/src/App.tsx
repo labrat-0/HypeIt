@@ -260,6 +260,7 @@ export default function App() {
   const [background, setBackground] = useState<BgStyle>("gradient");
   const [bgImage, setBgImage] = useState<string | null>(null);
   const [credit, setCredit] = useState(true); // "made with HypeIt" tag (Pro can hide)
+  const [proPreview, setProPreview] = useState(false); // showing a Pro look to a free user
   const [deviceShadow, setDeviceShadow] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -460,6 +461,36 @@ export default function App() {
     reader.onload = () => setBgImage(String(reader.result));
     reader.readAsDataURL(file);
   }
+  // Return the current capture to its freshly-loaded clean look (no re-fetch):
+  // device + single title, brand colors, everything else cleared to defaults.
+  function resetStudio() {
+    const cap = captures[activeSlide] ?? captures[0];
+    if (cap) {
+      setColors(pickColors(cap.brand.dominantColors));
+      setTitle(cap.brand.title || "");
+      const brandName = cap.brand.title?.split(/[|–—\-·]/)[0].trim() || cap.host;
+      setCardName(brandName);
+      setCardHandle(cap.host.replace(/^www\./, "").split(".")[0]);
+      setCardBody(cap.brand.headline || cap.brand.description || `We just shipped ${brandName} \u{1F680}`);
+    }
+    setHypeLayers([]);
+    setSelectedLayerId(null);
+    setSocialMode(false);
+    setBgImage(null);
+    setZoom(1); setRotation(0); setTilt3d(false);
+    setBackground("gradient");
+    setTitleFont("mono"); setTitleColor("#fafafa"); setTitlePos("bottom");
+    setTitleOffset({ x: 0, y: 0 }); setTitleShadow(1);
+    setDeviceShadow(1);
+    setLogo(siteLogo);
+    setLogoPos({ x: 0, y: 0, scale: 1, opacity: 1 });
+    setActiveFrame("phone");
+    setActiveLook(null);
+    setProPreview(false);
+    setBgMotion("none");
+    setCredit(true);
+    setTick("Reset to the default look.");
+  }
   function applyMotionTemplate(template: (typeof MOTION_TEMPLATES)[number]) {
     setBackground(template.background);
     setAnimationEffect(template.effect);
@@ -502,19 +533,21 @@ export default function App() {
     })),
   ];
 
-  // Featured one-tap looks for the hoisted strip under the canvas — packs only,
-  // free first then Pro, for the fastest possible hyping.
-  const featuredLooks = looks
-    .filter((l) => l.kind === "pack")
-    .sort((a, b) => Number(!!a.pro) - Number(!!b.pro));
+  // All looks for the single under-canvas Quick Hype strip: packs first (fast
+  // full looks), then style presets, then motion — free before Pro within each.
+  const kindOrder: Record<LookItem["kind"], number> = { pack: 0, style: 1, motion: 2 };
+  const featuredLooks = [...looks].sort((a, b) =>
+    kindOrder[a.kind] !== kindOrder[b.kind] ? kindOrder[a.kind] - kindOrder[b.kind] : Number(!!a.pro) - Number(!!b.pro)
+  );
 
   function pickLook(item: LookItem) {
-    if (item.pro && !canUse("premiumEffects")) {
-      flashPro(`"${item.name}" is a Pro look — upgrade to unlock premium templates.`);
-      return;
-    }
+    // Pro looks still APPLY for free users (real preview) but flag a PRO preview
+    // overlay; export stays Pro-gated server-side. Non-Pro clears the flag.
+    const locked = !!item.pro && !canUse("premiumEffects");
     item.apply();
     setActiveLook(item.name);
+    setProPreview(locked);
+    if (locked) flashPro(`"${item.name}" is Pro — preview shown. Upgrade to export it clean.`);
   }
 
   useEffect(() => {
@@ -600,6 +633,7 @@ export default function App() {
       background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers,
       watermark: account?.plan !== "pro", // free + signed-out get the tiled mark
       credit, // "made with HypeIt" tag — on by default; Pro can hide
+      proPreview, // free user previewing a Pro look → PRO badge
     };
     if (isCombined) {
       const gridItems = captures.map((c, i) => {
@@ -635,7 +669,7 @@ export default function App() {
         if (run !== renderRun.current && studio.current && latestRender.current) renderMockup(studio.current, latestRender.current);
       });
     }
-  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit]);
+  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview]);
 
   // Live background-motion preview: animate the overlay canvas over the static
   // Fabric mockup, reusing the exact draw fn the GIF export uses so they match.
@@ -943,7 +977,9 @@ export default function App() {
             <div className="mx-auto w-full lg:max-w-3xl rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2.5">
               <div className="mb-1.5 flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wide text-zinc-300">⚡ Quick Hype</span>
-                <span className="text-[10px] text-zinc-600">tap to apply · swipe →</span>
+                <button onClick={resetStudio} className="rounded border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200" title="Reset to the default look">
+                  ↺ Reset
+                </button>
               </div>
               <LooksCarousel items={featuredLooks} activeName={activeLook} onPick={pickLook} />
             </div>
