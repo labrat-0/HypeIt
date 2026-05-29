@@ -10,6 +10,7 @@ export const PRO_FEATURES = {
   proTemplates: "Premium device templates (neon, cinema, 3D tilt)",
   brandKit: "Save & reuse your brand colors, logo and fonts",
   customBg: "Upload a custom background image",
+  removeCredit: "Hide the 'made with HypeIt' tag",
   gif: "Animated GIF export",
 } as const;
 

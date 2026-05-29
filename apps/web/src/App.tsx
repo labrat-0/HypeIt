@@ -259,6 +259,7 @@ export default function App() {
   const [crop, setCrop] = useState<Crop>({ x: 0.3, y: 0.25, w: 0.4, h: 0.3 });
   const [background, setBackground] = useState<BgStyle>("gradient");
   const [bgImage, setBgImage] = useState<string | null>(null);
+  const [credit, setCredit] = useState(true); // "made with HypeIt" tag (Pro can hide)
   const [deviceShadow, setDeviceShadow] = useState(1);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -598,6 +599,7 @@ export default function App() {
       colors, title: hasHeadline ? "" : title, logo, logoPos, titleShadow, platform, crop,
       background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers,
       watermark: account?.plan !== "pro", // free + signed-out get the tiled mark
+      credit, // "made with HypeIt" tag — on by default; Pro can hide
     };
     if (isCombined) {
       const gridItems = captures.map((c, i) => {
@@ -633,7 +635,7 @@ export default function App() {
         if (run !== renderRun.current && studio.current && latestRender.current) renderMockup(studio.current, latestRender.current);
       });
     }
-  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo]);
+  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit]);
 
   // Live background-motion preview: animate the overlay canvas over the static
   // Fabric mockup, reusing the exact draw fn the GIF export uses so they match.
@@ -1400,6 +1402,15 @@ export default function App() {
             <label className="text-xs text-zinc-600 block mb-1">Title shadow</label>
             <input type="range" min="0" max="1" step="0.1" value={titleShadow} onChange={(e) => setTitleShadow(parseFloat(e.target.value))} className="w-full" />
             <span className="text-xs text-zinc-600">{(titleShadow * 100).toFixed(0)}%</span>
+          </div>
+          <div className="flex items-center justify-between border-t border-zinc-900 pt-2">
+            <span className="text-xs text-zinc-400">"made with HypeIt" tag <span className="rounded bg-amber-400/90 px-1 text-[8px] font-bold text-amber-950">PRO</span></span>
+            <button
+              onClick={() => credit ? gatePro("removeCredit", "Hiding the tag", () => setCredit(false)) : setCredit(true)}
+              className={`text-xs rounded px-2 py-1 border transition ${credit ? "bg-zinc-900 border-zinc-800 text-zinc-300 hover:border-zinc-600" : "bg-zinc-100 text-zinc-950 border-zinc-100 font-semibold"}`}
+            >
+              {credit ? "Shown" : "Hidden"}
+            </button>
           </div>
         </PanelSection>
 

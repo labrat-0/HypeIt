@@ -77,6 +77,7 @@ export interface MockupOptions {
   gridItems?: { screenshot: string; frame: FrameKind }[]; // 2-4 framed shots for combined layouts
   hypeLayers?: HypeLayer[];
   watermark?: boolean; // free/signed-out: tile a diagonal "HypeIt" mark over the output
+  credit?: boolean; // small "made with HypeIt" pill, bottom-right (default true; Pro can hide)
   socialCard?: SocialCard; // when set, render a social-post card INSTEAD of a device
 }
 
@@ -167,6 +168,7 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
       wm.set("fill", new Pattern({ source: makeWatermarkTile(), repeat: "repeat" }));
       canvas.add(wm);
     }
+    if (opts.credit !== false) drawCredit(canvas, W, H);
     canvas.renderAll();
     return;
   }
@@ -245,7 +247,33 @@ export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise
     canvas.add(wm);
   }
 
+  if (opts.credit !== false) drawCredit(canvas, W, H);
+
   canvas.renderAll();
+}
+
+// Small "made with HypeIt" credit pill, bottom-right. Branding on every render
+// (default on; Pro can hide). Subtle so it never fights the content.
+function drawCredit(canvas: Canvas, W: number, H: number) {
+  const fs = Math.max(16, Math.round(W * 0.014));
+  const padX = Math.round(fs * 0.7);
+  const padY = Math.round(fs * 0.45);
+  const text = "⚡ made with HypeIt";
+  const tw = measureTextWidth(text, fs, TITLE_FONTS.sans, "700");
+  const w = tw + padX * 2;
+  const h = fs + padY * 2;
+  const margin = Math.round(W * 0.02);
+  const left = W - w - margin;
+  const top = H - h - margin;
+  canvas.add(new Rect({
+    left, top, width: w, height: h, rx: h / 2, ry: h / 2,
+    fill: "rgba(0,0,0,0.42)", selectable: false, evented: false,
+  }));
+  canvas.add(new Textbox(text, {
+    left: left + padX, top: top + padY, width: tw + 4, fontSize: fs,
+    fontFamily: TITLE_FONTS.sans, fontWeight: "700", fill: "rgba(255,255,255,0.92)",
+    selectable: false, evented: false,
+  }));
 }
 
 // Repeating diagonal "HypeIt" tile used as a watermark pattern over free output.
