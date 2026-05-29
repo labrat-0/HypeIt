@@ -37,7 +37,7 @@ export interface Crop { x: number; y: number; w: number; h: number; }
 
 export type BgStyle = "gradient" | "solid" | "radial" | "grid" | "burst" | "glass" | "dots" | "vignette" | "neon" | "mesh";
 export type AnimationEffect = "float" | "pop" | "spotlight" | "drift" | "pulse" | "slide";
-export type BgMotion = "none" | "aurora" | "sparkle" | "lightning" | "sweep" | "grain" | "starfield" | "confetti" | "bokeh" | "colorcycle" | "dotdrift" | "fireworks" | "ripple";
+export type BgMotion = "none" | "aurora" | "sparkle" | "lightning" | "sweep" | "grain" | "starfield" | "confetti" | "colorcycle" | "dotdrift" | "fireworks" | "ripple" | "neonwave" | "colorrays" | "dotwave" | "dotscan";
 export type HypeLayerKind = "headline" | "cta" | "emoji" | "arrow" | "badge" | "price";
 
 export interface HypeLayer {
@@ -1103,37 +1103,59 @@ export function drawMotionBackground(ctx: CanvasRenderingContext2D, motion: BgMo
       ctx.fill();
     }
   } else if (motion === "lightning") {
-    // Jagged bolts that strike in sequence with a fast flash decay — electric.
-    const bolts = 3;
-    const segs = 7;
+    // Jagged forked bolts striking in sequence — bright flash, branches, afterglow.
+    const bolts = 4;
+    const segs = 9;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    for (let i = 0; i < bolts; i++) {
-      const local = (t - i / bolts + 1) % 1; // time since this bolt fired
-      const flash = Math.max(0, 1 - local * 6); // sharp spike, quick decay
-      if (flash <= 0.01) continue;
-      const seed = i * 928.37 + 11.3;
-      const frac = (n: number) => { const r = Math.sin(n) * 43758.5453; return r - Math.floor(r); };
-      const startX = w * (0.18 + frac(seed) * 0.64);
-      let x = startX, y = 0;
+    const frac = (n: number) => { const r = Math.sin(n) * 43758.5453; return r - Math.floor(r); };
+    // Draw a single jagged path from (sx,0) downward, with optional forks.
+    const bolt = (seed: number, sx: number, spread: number, flash: number, fork: boolean) => {
+      let x = sx, y = 0;
+      const pts: [number, number][] = [[x, y]];
       ctx.beginPath();
       ctx.moveTo(x, y);
       for (let s = 1; s <= segs; s++) {
-        x = startX + (frac(seed + s * 12.9898) - 0.5) * w * 0.16;
+        x = sx + (frac(seed + s * 12.9898) - 0.5) * w * spread;
         y = (h * s) / segs;
         ctx.lineTo(x, y);
+        pts.push([x, y]);
       }
-      const [rr, gg, bb] = i % 2 ? c0 : c1;
+      const [rr, gg, bb] = seed % 2 ? c0 : c1;
       ctx.shadowColor = `rgba(255,255,255,${flash * a})`;
-      ctx.shadowBlur = w * 0.03;
-      ctx.strokeStyle = `rgba(${rr},${gg},${bb},${flash * 0.9 * a})`;
-      ctx.lineWidth = Math.max(2, w * 0.006);
+      ctx.shadowBlur = w * 0.045;
+      ctx.strokeStyle = `rgba(${rr},${gg},${bb},${flash * 0.95 * a})`;
+      ctx.lineWidth = Math.max(3, w * 0.009);
       ctx.stroke();
-      ctx.strokeStyle = `rgba(255,255,255,${flash * 0.85 * a})`; // bright core
-      ctx.lineWidth = Math.max(1, w * 0.0022);
+      ctx.strokeStyle = `rgba(255,255,255,${flash * 0.95 * a})`; // hot white core
+      ctx.lineWidth = Math.max(1.5, w * 0.003);
       ctx.stroke();
+      // A branch off a mid joint.
+      if (fork) {
+        const [bx, by] = pts[Math.floor(segs * 0.5)];
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        let fx = bx, fy = by;
+        for (let s = 1; s <= 4; s++) {
+          fx = bx + (frac(seed + 99 + s * 7.7) - 0.3) * w * 0.12;
+          fy = by + (h * 0.4 * s) / 4;
+          ctx.lineTo(fx, fy);
+        }
+        ctx.strokeStyle = `rgba(255,255,255,${flash * 0.7 * a})`;
+        ctx.lineWidth = Math.max(1, w * 0.0022);
+        ctx.stroke();
+      }
       ctx.shadowBlur = 0;
-      ctx.fillStyle = `rgba(255,255,255,${flash * 0.06 * a})`; // ambient flash
+    };
+    for (let i = 0; i < bolts; i++) {
+      const local = (t - i / bolts + 1) % 1;
+      const flash = Math.max(0, 1 - local * 5); // slightly longer afterglow
+      if (flash <= 0.01) continue;
+      const seed = i * 928.37 + 11.3;
+      const sx = w * (0.15 + frac(seed) * 0.7);
+      bolt(seed, sx, 0.18, flash, frac(seed + 3) > 0.4);
+      // Brighter full-screen flash so the strike reads as "thunder".
+      ctx.fillStyle = `rgba(255,255,255,${flash * 0.16 * a})`;
       ctx.fillRect(0, 0, w, h);
     }
   } else if (motion === "sweep") {
@@ -1188,24 +1210,70 @@ export function drawMotionBackground(ctx: CanvasRenderingContext2D, motion: BgMo
       ctx.fillRect(-3, -5, 6, 10);
       ctx.restore();
     }
-  } else if (motion === "bokeh") {
-    // Soft colored orbs drifting upward — premium, calm-but-alive.
-    for (let i = 0; i < 9; i++) {
-      const s = Math.sin(i * 33.7) * 7777;
-      const fx = s - Math.floor(s);
-      const rise = (t * (0.15 + (i % 3) * 0.08) + i / 9) % 1.2;
-      const y = h - rise * (h + 120) + 60;
-      const x = fx * w + Math.sin(t * Math.PI * 2 + i * 1.3) * w * 0.04;
-      const rad = Math.max(w, h) * (0.05 + (i % 4) * 0.03);
-      const [r, g, b] = i % 2 ? c0 : c1;
-      const grd = ctx.createRadialGradient(x, y, 0, x, y, rad);
-      grd.addColorStop(0, `rgba(${r},${g},${b},${0.22 * a})`);
-      grd.addColorStop(0.7, `rgba(${r},${g},${b},${0.06 * a})`);
-      grd.addColorStop(1, `rgba(${r},${g},${b},0)`);
-      ctx.fillStyle = grd;
+  } else if (motion === "neonwave") {
+    // Flowing diagonal neon gradient bands — vivid, hue-shifting, premium.
+    const bands = 5;
+    const hue = (t * 120) % 360;
+    for (let i = 0; i < bands; i++) {
+      const off = ((t + i / bands) % 1) * (w + h) - h * 0.5;
+      const g = ctx.createLinearGradient(off, 0, off + w * 0.22, h);
+      const hh = (hue + i * 60) % 360;
+      g.addColorStop(0, `hsla(${hh},95%,60%,0)`);
+      g.addColorStop(0.5, `hsla(${hh},95%,62%,${0.22 * a})`);
+      g.addColorStop(1, `hsla(${hh},95%,60%,0)`);
+      ctx.fillStyle = g;
+      ctx.save();
+      ctx.translate(0, 0);
+      ctx.fillRect(off, 0, w * 0.22, h);
+      ctx.restore();
+    }
+  } else if (motion === "colorrays") {
+    // Rotating light rays from center, hue-cycling — energetic launch beams.
+    const rays = 12;
+    const hue = (t * 180) % 360;
+    ctx.translate(w / 2, h * 0.42);
+    ctx.rotate(t * Math.PI * 2 * 0.15);
+    for (let i = 0; i < rays; i++) {
+      const ang = (Math.PI * 2 * i) / rays;
+      const len = Math.max(w, h);
+      const g = ctx.createLinearGradient(0, 0, Math.cos(ang) * len, Math.sin(ang) * len);
+      const hh = (hue + i * (360 / rays)) % 360;
+      g.addColorStop(0, `hsla(${hh},95%,62%,${0.16 * a})`);
+      g.addColorStop(1, `hsla(${hh},95%,62%,0)`);
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, len, ang - 0.12, ang + 0.12);
+      ctx.closePath();
       ctx.fill();
+    }
+  } else if (motion === "dotwave") {
+    // Dot grid with a sine ripple in size/brightness — lively dev-matrix.
+    const step = Math.max(22, Math.round(Math.min(w, h) / 18));
+    for (let y = step; y < h; y += step) {
+      for (let x = step; x < w; x += step) {
+        const phase = Math.sin((x + y) * 0.01 - t * Math.PI * 2);
+        const r = 1.2 + (phase + 1) * 1.6;
+        ctx.fillStyle = `rgba(${c0[0]},${c0[1]},${c0[2]},${(0.25 + (phase + 1) * 0.3) * a})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (motion === "dotscan") {
+    // Diagonal bright scan-line sweeping across a dim dot grid.
+    const step = Math.max(22, Math.round(Math.min(w, h) / 18));
+    const scan = ((t * (w + h)) % (w + h));
+    for (let y = step; y < h; y += step) {
+      for (let x = step; x < w; x += step) {
+        const d = Math.abs((x + y) - scan);
+        const hot = Math.max(0, 1 - d / (step * 2.2));
+        const [r, g, b] = hot > 0.4 ? c1 : c0;
+        ctx.fillStyle = `rgba(${r},${g},${b},${(0.18 + hot * 0.6) * a})`;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.3 + hot * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   } else if (motion === "colorcycle") {
     // Hue-rotating gradient wash over the backdrop — cheap, very eye-catching.

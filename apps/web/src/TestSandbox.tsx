@@ -5,10 +5,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Canvas } from "fabric";
-import { createStudio, renderMockup, type MockupOptions, type BgStyle, type FrameKind, type PlatformKey } from "./lib/mockup";
+import { createStudio, renderMockup, drawMotionBackground, type MockupOptions, type BgStyle, type BgMotion, type FrameKind, type PlatformKey } from "./lib/mockup";
 import { PRESETS, type Preset } from "./lib/presets";
 
 const BG_STYLES: BgStyle[] = ["gradient", "solid", "radial", "grid", "burst", "glass", "dots", "vignette", "neon", "mesh"];
+const MOTIONS: BgMotion[] = ["none", "aurora", "sparkle", "lightning", "sweep", "grain", "starfield", "confetti", "colorcycle", "neonwave", "colorrays", "dotdrift", "dotwave", "dotscan", "fireworks", "ripple"];
 const FRAMES: FrameKind[] = ["phone", "tablet", "browser"];
 const PLATFORMS: PlatformKey[] = ["twitter", "producthunt", "instagram"];
 
@@ -68,6 +69,7 @@ export default function TestSandbox() {
   const [activePreset, setActivePreset] = useState<string | null>(null);
   const [social, setSocial] = useState(q.get("social") === "1");
   const [cardTheme, setCardTheme] = useState<"light" | "dark">("dark");
+  const [motion, setMotion] = useState<BgMotion>((q.get("motion") as BgMotion) ?? "none");
 
   useEffect(() => {
     if (canvasEl.current && !studio.current) studio.current = createStudio(canvasEl.current);
@@ -86,8 +88,17 @@ export default function TestSandbox() {
         avatar: fakeAvatar, embedScreenshot: true, replies: 42, reposts: 318, likes: 2400,
       } : undefined,
     };
-    renderMockup(studio.current, opts);
-  }, [zoom, rotation, tilt3d, frame, background, platform, colors, social, cardTheme, mobileShot, desktopShot, fakeAvatar]);
+    renderMockup(studio.current, opts).then(() => {
+      // Paint one motion frame (t from ?t=, default 0.5) over the static mockup
+      // so headless screenshots can verify the effect without an animation loop.
+      if (motion === "none") return;
+      const el = studio.current?.lowerCanvasEl;
+      const ctx = el?.getContext("2d");
+      if (!ctx || !el) return;
+      const t = parseFloat(q.get("t") ?? "0.5");
+      drawMotionBackground(ctx, motion, t, el.width, el.height, 0.9, colors);
+    });
+  }, [zoom, rotation, tilt3d, frame, background, platform, colors, social, cardTheme, motion, mobileShot, desktopShot, fakeAvatar]);
 
   function applyPreset(p: Preset) {
     setBackground(p.background);
@@ -155,6 +166,13 @@ export default function TestSandbox() {
           <label className="text-xs text-zinc-500 block mb-1">Backdrop</label>
           <div className="grid grid-cols-3 gap-1">
             {BG_STYLES.map((b) => <button key={b} onClick={() => setBackground(b)} className={btn(background === b)}>{b}</button>)}
+          </div>
+        </div>
+
+        <div>
+          <label className="text-xs text-zinc-500 block mb-1">Motion (one frame @ t=0.5)</label>
+          <div className="grid grid-cols-3 gap-1">
+            {MOTIONS.map((m) => <button key={m} onClick={() => setMotion(m)} className={btn(motion === m)}>{m}</button>)}
           </div>
         </div>
 
