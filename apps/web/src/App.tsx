@@ -226,10 +226,14 @@ function PanelSection({ title, children, index, isActive, onOpen }: { title: str
 }
 
 export default function App() {
-  const canvasEl = useRef<HTMLCanvasElement>(null);
+  const canvasEl = useRef<HTMLCanvasElement>(null); // hidden full-composite — the export/share source
+  const bgCanvasEl = useRef<HTMLCanvasElement>(null); // visible backdrop layer (motion composites on top of this)
+  const fgCanvasEl = useRef<HTMLCanvasElement>(null); // visible device + overlays, transparent bg, on top of motion
   const overlayEl = useRef<HTMLCanvasElement>(null);
   const bgFileRef = useRef<HTMLInputElement>(null);
-  const studio = useRef<Canvas | null>(null);
+  const studio = useRef<Canvas | null>(null); // full mockup (bg+device) — kept current for PNG/GIF/MP4 export
+  const bgStudio = useRef<Canvas | null>(null); // backdrop-only display layer
+  const fgStudio = useRef<Canvas | null>(null); // foreground-only display layer
   const captureRun = useRef(0);
   const renderRun = useRef(0);
   const latestRender = useRef<Parameters<typeof renderMockup>[1] | null>(null);
@@ -555,9 +559,13 @@ export default function App() {
 
   useEffect(() => {
     if (canvasEl.current && !studio.current) studio.current = createStudio(canvasEl.current);
+    if (bgCanvasEl.current && !bgStudio.current) bgStudio.current = createStudio(bgCanvasEl.current);
+    if (fgCanvasEl.current && !fgStudio.current) fgStudio.current = createStudio(fgCanvasEl.current);
     return () => {
       studio.current?.dispose();
-      studio.current = null;
+      bgStudio.current?.dispose();
+      fgStudio.current?.dispose();
+      studio.current = bgStudio.current = fgStudio.current = null;
     };
   }, []);
 
@@ -638,12 +646,18 @@ export default function App() {
       credit, // "made with HypeIt" tag — on by default; Pro can hide
       proPreview, // free user previewing a Pro look → PRO badge
     };
-    // Preview renders the full mockup; the live motion plays on the overlay.
-    // (Motion-behind compositing is applied at export time via the bg/fg layers.)
+    // Preview is a 3-layer stack so live motion composites BEHIND the device,
+    // matching the GIF/MP4 export: bg canvas (backdrop) → motion overlay → fg
+    // canvas (device + overlays, transparent). The hidden `studio` keeps the
+    // full composite current for the still PNG / GIF / MP4 export source.
+    // Renders are sequential — renderMockup sets module-level globals (rotation,
+    // tilt, shadow), so parallel renders would race them.
     const paint = async (opts: Parameters<typeof renderMockup>[1]) => {
       const c = studio.current;
       if (!c) return;
-      await renderMockup(c, opts);
+      await renderMockup(c, opts); // full composite (export source)
+      if (bgStudio.current) await renderMockup(bgStudio.current, { ...opts, layer: "bg" });
+      if (fgStudio.current) await renderMockup(fgStudio.current, { ...opts, layer: "fg" });
       if (run !== renderRun.current && studio.current && latestRender.current) paint(latestRender.current);
     };
     if (isCombined) {
@@ -678,9 +692,10 @@ export default function App() {
     }
   }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview]);
 
-  // Live background-motion preview: animate the overlay canvas over the static
-  // Fabric mockup, reusing the exact draw fn the GIF export uses so they match.
-  // The overlay tracks the responsive Fabric canvas box each frame.
+  // Live background-motion preview: animate the motion onto the middle overlay
+  // canvas, reusing the exact draw fn the GIF export uses so they match. The
+  // overlay is `absolute inset-0` over the bg canvas, so it already matches the
+  // responsive display size via CSS — we only sync its pixel buffer each frame.
   useEffect(() => {
     const overlay = overlayEl.current;
     if (!overlay || status !== "ready" || bgMotion === "none") {
@@ -695,30 +710,17 @@ export default function App() {
     const start = performance.now();
 
     const frame = () => {
-      const base = studio.current?.lowerCanvasEl ?? canvasEl.current;
-      if (base) {
-        const rect = base.getBoundingClientRect();
+      const cssW = overlay.clientWidth;
+      const cssH = overlay.clientHeight;
+      if (cssW > 0 && cssH > 0) {
         const dpr = Math.min(2, window.devicePixelRatio || 1);
-        const cssW = rect.width;
-        const cssH = rect.height;
-        if (cssW > 0 && cssH > 0) {
-          // Align to the Fabric canvas via rect delta against the overlay's
-          // positioned ancestor (the wrapper) — offsetLeft/Top would be relative
-          // to Fabric's own .canvas-container, missing the wrapper padding.
-          const parent = overlay.offsetParent as HTMLElement | null;
-          const pRect = parent?.getBoundingClientRect();
-          overlay.style.left = `${rect.left - (pRect?.left ?? 0)}px`;
-          overlay.style.top = `${rect.top - (pRect?.top ?? 0)}px`;
-          overlay.style.width = `${cssW}px`;
-          overlay.style.height = `${cssH}px`;
-          const bw = Math.round(cssW * dpr);
-          const bh = Math.round(cssH * dpr);
-          if (overlay.width !== bw || overlay.height !== bh) { overlay.width = bw; overlay.height = bh; }
-          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          ctx.clearRect(0, 0, cssW, cssH);
-          const t = ((performance.now() - start) % PERIOD) / PERIOD;
-          drawMotionBackground(ctx, bgMotion, t, cssW, cssH, bgMotionIntensity, colors);
-        }
+        const bw = Math.round(cssW * dpr);
+        const bh = Math.round(cssH * dpr);
+        if (overlay.width !== bw || overlay.height !== bh) { overlay.width = bw; overlay.height = bh; }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssW, cssH);
+        const t = ((performance.now() - start) % PERIOD) / PERIOD;
+        drawMotionBackground(ctx, bgMotion, t, cssW, cssH, bgMotionIntensity, colors);
       }
       raf = requestAnimationFrame(frame);
     };
@@ -984,16 +986,29 @@ export default function App() {
             </div>
           )}
           <div className={`sticky top-[68px] z-30 max-w-full max-h-[35vh] overflow-auto mx-auto w-full rounded-lg bg-zinc-950/95 pb-2 lg:static lg:z-auto lg:max-w-3xl lg:max-h-[70vh] lg:bg-transparent lg:pb-0 ${status === "capturing" ? "hidden" : ""}`}>
-            <div className="relative bg-zinc-900/40 border border-zinc-800 rounded-lg p-3 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
-              <canvas ref={canvasEl} />
-              {/* Live motion overlay — animates bgMotion over the static mockup.
-                  Positioned/sized in JS to track the responsive Fabric canvas. */}
-              <canvas ref={overlayEl} className="pointer-events-none absolute" style={{ borderRadius: 12 }} />
-              {status === "idle" && (
-                <p className="text-zinc-600 text-sm text-center py-20">
-                  Paste a public URL to generate a mockup.
-                </p>
-              )}
+            <div className="relative bg-zinc-900/40 border border-zinc-800 rounded-lg p-3">
+              {/* 3-layer preview stack so live motion composites BEHIND the device,
+                  matching export: backdrop (in-flow, defines height) → motion → device. */}
+              <div className="relative">
+                {/* Hidden full composite — the still-PNG / GIF / MP4 export source. */}
+                <div className="hidden"><canvas ref={canvasEl} /></div>
+                {/* Backdrop layer — in-flow, sets the responsive box every layer tracks. */}
+                <div className="relative z-0 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
+                  <canvas ref={bgCanvasEl} />
+                </div>
+                {/* Live motion — animates bgMotion between the backdrop and the device.
+                    `inset-0` matches the backdrop box; the loop only syncs its buffer. */}
+                <canvas ref={overlayEl} className="pointer-events-none absolute inset-0 z-10" style={{ borderRadius: 12 }} />
+                {/* Device + overlays (transparent bg) — on top, overlaps via CSS. */}
+                <div className="pointer-events-none absolute inset-0 z-20 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
+                  <canvas ref={fgCanvasEl} />
+                </div>
+                {status === "idle" && (
+                  <p className="absolute inset-0 z-30 flex items-center justify-center text-zinc-600 text-sm">
+                    Paste a public URL to generate a mockup.
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 

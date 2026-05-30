@@ -49,8 +49,13 @@ function fakeShot(w: number, h: number): string {
 }
 
 export default function TestSandbox() {
-  const canvasEl = useRef<HTMLCanvasElement>(null);
-  const studio = useRef<Canvas | null>(null);
+  // Mirror the App's live preview: a 3-canvas stack (backdrop → motion → device)
+  // so motion composites BEHIND the device exactly as the studio does — no API.
+  const bgCanvasEl = useRef<HTMLCanvasElement>(null);
+  const fgCanvasEl = useRef<HTMLCanvasElement>(null);
+  const overlayEl = useRef<HTMLCanvasElement>(null);
+  const bgStudio = useRef<Canvas | null>(null);
+  const fgStudio = useRef<Canvas | null>(null);
 
   const mobileShot = useMemo(() => fakeShot(780, 1688), []);
   const desktopShot = useMemo(() => fakeShot(1280, 800), []);
@@ -72,12 +77,19 @@ export default function TestSandbox() {
   const [motion, setMotion] = useState<BgMotion>((q.get("motion") as BgMotion) ?? "none");
 
   useEffect(() => {
-    if (canvasEl.current && !studio.current) studio.current = createStudio(canvasEl.current);
-    return () => { studio.current?.dispose(); studio.current = null; };
+    if (bgCanvasEl.current && !bgStudio.current) bgStudio.current = createStudio(bgCanvasEl.current);
+    if (fgCanvasEl.current && !fgStudio.current) fgStudio.current = createStudio(fgCanvasEl.current);
+    return () => {
+      bgStudio.current?.dispose();
+      fgStudio.current?.dispose();
+      bgStudio.current = fgStudio.current = null;
+    };
   }, []);
 
+  // Render the backdrop + device into the two stacked canvases (same split the
+  // App preview and GIF/MP4 export use). Motion plays live on the overlay between.
   useEffect(() => {
-    if (!studio.current) return;
+    if (!bgStudio.current || !fgStudio.current) return;
     const screenshot = frame === "phone" ? mobileShot : desktopShot;
     const opts: MockupOptions = {
       screenshot, colors, platform, frame, background, zoom, rotation, tilt3d,
@@ -88,30 +100,41 @@ export default function TestSandbox() {
         avatar: fakeAvatar, embedScreenshot: true, replies: 42, reposts: 318, likes: 2400,
       } : undefined,
     };
-    const c = studio.current;
-    if (motion === "none") {
-      renderMockup(c, opts);
+    (async () => {
+      await renderMockup(bgStudio.current!, { ...opts, layer: "bg" });
+      await renderMockup(fgStudio.current!, { ...opts, layer: "fg" });
+    })();
+  }, [zoom, rotation, tilt3d, frame, background, platform, colors, social, cardTheme, mobileShot, desktopShot, fakeAvatar]);
+
+  // Live motion on the middle overlay — identical loop to the App preview.
+  useEffect(() => {
+    const overlay = overlayEl.current;
+    if (!overlay || motion === "none") {
+      const ctx = overlay?.getContext("2d");
+      if (ctx && overlay) ctx.clearRect(0, 0, overlay.width, overlay.height);
       return;
     }
-    // Mirror the export pipeline: render bg + fg layers, then composite
-    // bg → motion → fg onto the canvas so motion sits BEHIND the device.
-    (async () => {
-      await renderMockup(c, { ...opts, layer: "bg" });
-      const bgUrl = c.toDataURL({ format: "png", multiplier: 1 });
-      await renderMockup(c, { ...opts, layer: "fg" });
-      const fgUrl = c.toDataURL({ format: "png", multiplier: 1 });
-      const el = c.lowerCanvasEl;
-      const ctx = el.getContext("2d");
-      if (!ctx) return;
-      const load = (u: string) => new Promise<HTMLImageElement>((res) => { const im = new Image(); im.onload = () => res(im); im.src = u; });
-      const [bgImg, fgImg] = await Promise.all([load(bgUrl), load(fgUrl)]);
-      const t = parseFloat(q.get("t") ?? "0.5");
-      ctx.clearRect(0, 0, el.width, el.height);
-      ctx.drawImage(bgImg, 0, 0, el.width, el.height);
-      drawMotionBackground(ctx, motion, t, el.width, el.height, 0.9, colors);
-      ctx.drawImage(fgImg, 0, 0, el.width, el.height);
-    })();
-  }, [zoom, rotation, tilt3d, frame, background, platform, colors, social, cardTheme, motion, mobileShot, desktopShot, fakeAvatar]);
+    const ctx = overlay.getContext("2d");
+    if (!ctx) return;
+    let raf = 0;
+    const PERIOD = 2600;
+    const start = performance.now();
+    const frameTick = () => {
+      const cssW = overlay.clientWidth, cssH = overlay.clientHeight;
+      if (cssW > 0 && cssH > 0) {
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const bw = Math.round(cssW * dpr), bh = Math.round(cssH * dpr);
+        if (overlay.width !== bw || overlay.height !== bh) { overlay.width = bw; overlay.height = bh; }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssW, cssH);
+        const t = ((performance.now() - start) % PERIOD) / PERIOD;
+        drawMotionBackground(ctx, motion, t, cssW, cssH, 0.9, colors);
+      }
+      raf = requestAnimationFrame(frameTick);
+    };
+    raf = requestAnimationFrame(frameTick);
+    return () => cancelAnimationFrame(raf);
+  }, [motion, colors]);
 
   function applyPreset(p: Preset) {
     setBackground(p.background);
@@ -128,7 +151,18 @@ export default function TestSandbox() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-200 p-6 flex gap-6">
       <div className="flex-1 flex items-center justify-center">
-        <canvas ref={canvasEl} className="max-w-full max-h-[85vh] rounded-lg border border-zinc-800 shadow-2xl" />
+        <div className="relative w-full max-w-[1100px] rounded-lg border border-zinc-800 shadow-2xl overflow-hidden">
+          {/* Backdrop — in-flow, defines the responsive box. */}
+          <div className="relative z-0 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
+            <canvas ref={bgCanvasEl} />
+          </div>
+          {/* Live motion — between backdrop and device. */}
+          <canvas ref={overlayEl} className="pointer-events-none absolute inset-0 z-10" />
+          {/* Device + overlays (transparent bg) — on top. */}
+          <div className="pointer-events-none absolute inset-0 z-20 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
+            <canvas ref={fgCanvasEl} />
+          </div>
+        </div>
       </div>
 
       <div className="w-72 shrink-0 space-y-4 overflow-y-auto max-h-[90vh]">
