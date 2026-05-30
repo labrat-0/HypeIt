@@ -249,6 +249,7 @@ export default function App() {
   // the "combined" grid slide (only when >1 capture).
   const [captures, setCaptures] = useState<CaptureResult[]>([]);
   const [frames, setFrames] = useState<FrameKind[]>([]);
+  const [scales, setScales] = useState<number[]>([]); // per-capture device size in the combined grid (1 = default)
   const [activeSlide, setActiveSlide] = useState(0);
 
   // Global style (applies to every slide).
@@ -663,7 +664,7 @@ export default function App() {
     if (isCombined) {
       const gridItems = captures.map((c, i) => {
         const frame = frames[i] ?? "browser";
-        return { frame, screenshot: frame === "phone" ? c.shots.mobile : c.shots.desktop };
+        return { frame, screenshot: frame === "phone" ? c.shots.mobile : c.shots.desktop, scale: scales[i] ?? 1 };
       });
       const opts = { ...common, screenshot: gridItems[0].screenshot, gridItems, frame: "browser" as FrameKind };
       latestRender.current = opts;
@@ -690,7 +691,7 @@ export default function App() {
       latestRender.current = opts;
       paint(opts);
     }
-  }, [status, captures, frames, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview]);
+  }, [status, captures, frames, scales, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview]);
 
   // Live background-motion preview: animate the motion onto the middle overlay
   // canvas, reusing the exact draw fn the GIF export uses so they match. The
@@ -772,6 +773,7 @@ export default function App() {
       const r = captures[0];
       setCaptures(captures);
       setFrames(captures.map((_capture, i) => (i === 0 ? "phone" : "browser")));
+      setScales(captures.map(() => 1));
       setActiveSlide(0);
       setColors(pickColors(r.brand.dominantColors));
       setTitle(r.brand.title || "");
@@ -1081,6 +1083,19 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                  {isCombined && (
+                    <div className="mt-1.5">
+                      <label className="text-[10px] text-zinc-500 block mb-0.5">Size · {Math.round((scales[i] ?? 1) * 100)}%</label>
+                      <input
+                        type="range" min="0.6" max="1.5" step="0.05" value={scales[i] ?? 1}
+                        onChange={(e) => {
+                          const v = parseFloat(e.target.value);
+                          setScales((cur) => captures.map((_, idx) => (idx === i ? v : cur[idx] ?? 1)));
+                        }}
+                        className="w-full"
+                      />
+                    </div>
+                  )}
                 </div>
               ))}
 

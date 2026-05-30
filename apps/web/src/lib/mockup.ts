@@ -74,7 +74,7 @@ export interface MockupOptions {
   titleFont?: TitleFont; // title font family (default "mono")
   titleColor?: string; // title fill color (default "#fafafa")
   screenshots?: string[]; // 2-4 shots → grid layout (overrides single `screenshot`)
-  gridItems?: { screenshot: string; frame: FrameKind }[]; // 2-4 framed shots for combined layouts
+  gridItems?: { screenshot: string; frame: FrameKind; scale?: number }[]; // 2-4 framed shots for combined layouts (per-item scale)
   hypeLayers?: HypeLayer[];
   watermark?: boolean; // free/signed-out: tile a diagonal "HypeIt" mark over the output
   credit?: boolean; // small "made with HypeIt" pill, bottom-right (default true; Pro can hide)
@@ -814,7 +814,7 @@ async function drawGrid(canvas: Canvas, shots: string[], W: number, H: number, z
 
 async function drawFramedGrid(
   canvas: Canvas,
-  items: { screenshot: string; frame: FrameKind }[],
+  items: { screenshot: string; frame: FrameKind; scale?: number }[],
   W: number,
   H: number,
   zoom: number,
@@ -841,11 +841,21 @@ async function drawFramedGrid(
     const left = rowLeft + c * (cellW + gap);
     const top = topPad + r * (cellH + gap);
     const img = await loadImage(items[i].screenshot);
-    drawMiniFrame(canvas, img, items[i].frame, left, top, cellW, cellH);
+    drawMiniFrame(canvas, img, items[i].frame, left, top, cellW, cellH, items[i].scale ?? 1);
   }
 }
 
-function drawMiniFrame(canvas: Canvas, img: FabricImage, frame: FrameKind, left: number, top: number, cellW: number, cellH: number) {
+function drawMiniFrame(canvas: Canvas, img: FabricImage, frame: FrameKind, left: number, top: number, cellW: number, cellH: number, scale = 1) {
+  // Per-device sizing: scale the device within its cell, anchored on the cell
+  // centre so the grid layout stays put while each device grows/shrinks.
+  const s = Math.max(0.5, Math.min(2, scale));
+  if (s !== 1) {
+    const sw = cellW * s, sh = cellH * s;
+    left += (cellW - sw) / 2;
+    top += (cellH - sh) / 2;
+    cellW = sw;
+    cellH = sh;
+  }
   const iw = img.width ?? cellW;
   const ih = img.height ?? cellH;
   const kind = frame === "isolate" ? "browser" : frame;
