@@ -135,8 +135,20 @@ export function createStudio(el: HTMLCanvasElement): Canvas {
   });
 }
 
+const _imgCache = new Map<string, HTMLImageElement>();
+
 async function loadImage(dataUrl: string): Promise<FabricImage> {
-  return FabricImage.fromURL(dataUrl);
+  let el = _imgCache.get(dataUrl);
+  if (!el) {
+    el = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = dataUrl;
+    });
+    _imgCache.set(dataUrl, el);
+  }
+  return new FabricImage(el);
 }
 
 export async function renderMockup(canvas: Canvas, opts: MockupOptions): Promise<void> {
@@ -310,8 +322,11 @@ function drawProBadge(canvas: Canvas, W: number) {
   }));
 }
 
+let _watermarkTile: HTMLCanvasElement | null = null;
+
 // Repeating diagonal "HypeIt" tile used as a watermark pattern over free output.
 function makeWatermarkTile(): HTMLCanvasElement {
+  if (_watermarkTile) return _watermarkTile;
   const tile = document.createElement("canvas");
   tile.width = 360;
   tile.height = 220;
@@ -326,6 +341,7 @@ function makeWatermarkTile(): HTMLCanvasElement {
   ctx.fillText("HypeIt", 1.5, 1.5);
   ctx.fillStyle = "rgba(255,255,255,0.22)";
   ctx.fillText("HypeIt", 0, 0);
+  _watermarkTile = tile;
   return tile;
 }
 

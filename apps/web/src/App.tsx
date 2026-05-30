@@ -189,6 +189,7 @@ export default function App() {
   const fgStudio = useRef<Canvas | null>(null); // foreground-only display layer
   const captureRun = useRef(0);
   const renderRun = useRef(0);
+  const paintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestRender = useRef<Parameters<typeof renderMockup>[1] | null>(null);
 
   const [url, setUrl] = useState("");
@@ -623,7 +624,8 @@ export default function App() {
       });
       const opts = { ...common, screenshot: gridItems[0].screenshot, gridItems, frame: "browser" as FrameKind };
       latestRender.current = opts;
-      paint(opts);
+      if (paintTimer.current) clearTimeout(paintTimer.current);
+      paintTimer.current = setTimeout(() => paint(opts), 80);
     } else {
       const c = captures[activeSlide] ?? captures[0];
       const f = frames[activeSlide] ?? "phone";
@@ -644,7 +646,8 @@ export default function App() {
       // Embed the desktop shot in the card (landscape reads better as media).
       const opts = { ...common, screenshot: socialMode ? c.shots.desktop : screenshot, frame: f, socialCard };
       latestRender.current = opts;
-      paint(opts);
+      if (paintTimer.current) clearTimeout(paintTimer.current);
+      paintTimer.current = setTimeout(() => paint(opts), 80);
     }
   }, [status, captures, frames, scales, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview]);
 
