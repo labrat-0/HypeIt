@@ -656,10 +656,12 @@ export default function App() {
     const paint = async (opts: Parameters<typeof renderMockup>[1]) => {
       const c = studio.current;
       if (!c) return;
+      const current = () => run === renderRun.current;
       await renderMockup(c, opts); // full composite (export source)
+      if (!current()) return;
       if (bgStudio.current) await renderMockup(bgStudio.current, { ...opts, layer: "bg" });
+      if (!current()) return;
       if (fgStudio.current) await renderMockup(fgStudio.current, { ...opts, layer: "fg" });
-      if (run !== renderRun.current && studio.current && latestRender.current) paint(latestRender.current);
     };
     if (isCombined) {
       const gridItems = captures.map((c, i) => {
@@ -987,27 +989,32 @@ export default function App() {
               <CaptureLoader tick={tick} />
             </div>
           )}
-          <div className={`sticky top-[68px] z-30 max-w-full max-h-[35vh] overflow-auto mx-auto w-full rounded-lg bg-zinc-950/95 pb-2 lg:static lg:z-auto lg:max-w-3xl lg:max-h-[70vh] lg:bg-transparent lg:pb-0 ${status === "capturing" ? "hidden" : ""}`}>
+          <div className={`sticky top-[68px] z-30 mx-auto w-full max-w-full overflow-hidden rounded-lg bg-zinc-950/95 pb-2 [--preview-max-h:35vh] lg:static lg:z-auto lg:max-w-3xl lg:bg-transparent lg:pb-0 lg:[--preview-max-h:70vh] ${status === "capturing" ? "hidden" : ""}`}>
             <div className="relative bg-zinc-900/40 border border-zinc-800 rounded-lg p-3">
               {/* 3-layer preview stack so live motion composites BEHIND the device,
                   matching export: backdrop (in-flow, defines height) → motion → device. */}
-              <div className="relative">
+              <div
+                className="relative mx-auto"
+                style={{
+                  width: `min(100%, calc((var(--preview-max-h) - 1.5rem) * ${PLATFORMS[platform].width} / ${PLATFORMS[platform].height}))`,
+                }}
+              >
                 {/* Hidden full composite — the still-PNG / GIF / MP4 export source. */}
                 <div className="hidden"><canvas ref={canvasEl} /></div>
                 {/* Backdrop layer — in-flow, sets the responsive box every layer tracks.
                     aspect-ratio pins the CSS height so Fabric's large inline px height
                     (set by setCSSDimensions on every render) doesn't overflow the box. */}
                 <div
-                  className="relative z-0 [&_.canvas-container]:!w-full [&_.canvas-container]:!h-full [&_canvas]:!w-full [&_canvas]:!h-full"
+                  className="relative z-0 [&_.canvas-container]:!h-full [&_.canvas-container]:!w-full [&_canvas]:!block [&_canvas]:!h-full [&_canvas]:!w-full"
                   style={{ aspectRatio: `${PLATFORMS[platform].width} / ${PLATFORMS[platform].height}` }}
                 >
                   <canvas ref={bgCanvasEl} />
                 </div>
                 {/* Live motion — animates bgMotion between the backdrop and the device.
                     `inset-0` matches the backdrop box; the loop only syncs its buffer. */}
-                <canvas ref={overlayEl} className="pointer-events-none absolute inset-0 z-10" style={{ borderRadius: 12 }} />
+                <canvas ref={overlayEl} className="pointer-events-none absolute inset-0 z-10 h-full w-full" style={{ borderRadius: 12 }} />
                 {/* Device + overlays (transparent bg) — on top, overlaps via CSS. */}
-                <div className="pointer-events-none absolute inset-0 z-20 [&_.canvas-container]:!w-full [&_.canvas-container]:!h-full [&_canvas]:!w-full [&_canvas]:!h-full">
+                <div className="pointer-events-none absolute inset-0 z-20 [&_.canvas-container]:!h-full [&_.canvas-container]:!w-full [&_canvas]:!block [&_canvas]:!h-full [&_canvas]:!w-full">
                   <canvas ref={fgCanvasEl} />
                 </div>
                 {status === "idle" && (
