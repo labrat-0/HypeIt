@@ -13,14 +13,15 @@ client-side (zero image persistence on our servers).
 
 Public-URL capture → device/browser/isolate mockup, composed per platform
 (Twitter 16:9, Product Hunt 2:1, Instagram 1:1) → local PNG download.
-Logo auto-fills from the site's favicon. No auth/billing/DB (deferred).
+Logo auto-fills from the site's favicon. Auth, Pro gating, and billing sync run
+through the API; screenshots are still composed and exported in-browser.
 
 ## Architecture (Fly.io)
 
 | App | Role | Exposure |
 |-----|------|----------|
 | `hypeit-web` | Static React/Vite + Fabric.js studio (nginx) | public |
-| `hypeit-api` | Express broker: `/captures`, `/exports` (stub) | public |
+| `hypeit-api` | Express broker: `/captures`, auth, checkout, export gate | public |
 | `hypeit-scraper` | Puppeteer capture worker, concurrency=1 | **private (flycast only)** |
 
 All three scale-to-zero. `web` and `api` are public; `scraper` is reachable
@@ -75,9 +76,7 @@ One-time setup notes (already applied to the live apps):
 
 - ~~Multi-platform output (Twitter 16:9, PH 2:1, IG 1:1, composed per platform).~~ ✅
 - ~~Frames: phone / browser / region isolator + favicon logo auto-fill.~~ ✅
-- **Billing** (deferred) — auth + Dodo Payments + Neon Postgres + server-side
-  credit gate on `POST /exports` + idempotent signed webhooks.
-- Polish — 3D/perspective device tilt, landing page, more device skins.
+- Polish — more device skins, smaller bundles, deeper visual regression tests.
 
 **No browser extension** — PWA-only by design.
 

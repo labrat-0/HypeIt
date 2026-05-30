@@ -15,7 +15,38 @@ const PORT = process.env.PORT || 8080;
 const MAX_QUEUE = 10; // shed load instead of unbounded backlog
 
 const app = express();
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+app.use(securityHeaders);
+app.use(rateLimit({ windowMs: 60 * 1000, max: 30 }));
 app.use(express.json({ limit: "16kb" }));
+
+function securityHeaders(_req, res, next) {
+  res.set({
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Cross-Origin-Resource-Policy": "same-site",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+  });
+  next();
+}
+
+function rateLimit({ windowMs, max }) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = req.ip || req.socket.remoteAddress || "unknown";
+    const cur = hits.get(key);
+    if (!cur || cur.reset <= now) {
+      hits.set(key, { count: 1, reset: now + windowMs });
+      return next();
+    }
+    cur.count++;
+    if (cur.count > max) return res.status(429).json({ error: "too many requests" });
+    next();
+  };
+}
 
 // Serialize captures: chain each job onto the previous one's tail.
 let tail = Promise.resolve();
