@@ -204,6 +204,7 @@ export default function App() {
   const [captures, setCaptures] = useState<CaptureResult[]>([]);
   const [frames, setFrames] = useState<FrameKind[]>([]);
   const [scales, setScales] = useState<number[]>([]); // per-capture device size in the combined grid (1 = default)
+  const [rotations, setRotations] = useState<number[]>([]); // per-capture rotation in the combined grid (0 = default)
   const [activeSlide, setActiveSlide] = useState(0);
 
   // Global style (applies to every slide).
@@ -436,7 +437,7 @@ export default function App() {
     setSelectedLayerId(null);
     setSocialMode(false);
     setBgImage(null);
-    setZoom(1); setRotation(0); setTilt3d(false);
+    setZoom(1); setRotation(0); setTilt3d(false); setRotations([]);
     setBackground("gradient");
     setTitleFont("mono"); setTitleColor("#fafafa"); setTitlePos("bottom");
     setTitleOffset({ x: 0, y: 0 }); setTitleShadow(1);
@@ -620,7 +621,7 @@ export default function App() {
     if (isCombined) {
       const gridItems = captures.map((c, i) => {
         const frame = frames[i] ?? "browser";
-        return { frame, screenshot: frame === "phone" ? c.shots.mobile : c.shots.desktop, scale: scales[i] ?? 1 };
+        return { frame, screenshot: frame === "phone" ? c.shots.mobile : c.shots.desktop, scale: scales[i] ?? 1, rotation: rotations[i] ?? 0 };
       });
       const opts = { ...common, screenshot: gridItems[0].screenshot, gridItems, frame: "browser" as FrameKind };
       latestRender.current = opts;
@@ -649,7 +650,7 @@ export default function App() {
       if (paintTimer.current) clearTimeout(paintTimer.current);
       paintTimer.current = setTimeout(() => paint(opts), 80);
     }
-  }, [status, captures, frames, scales, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview]);
+  }, [status, captures, frames, scales, rotations, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview]);
 
   // Live background-motion preview: animate the motion onto the middle overlay
   // canvas, reusing the exact draw fn the GIF export uses so they match. The
@@ -732,6 +733,7 @@ export default function App() {
       setCaptures(captures);
       setFrames(captures.map((_capture, i) => (i === 0 ? "phone" : "browser")));
       setScales(captures.map(() => 1));
+      setRotations(captures.map(() => 0));
       setActiveSlide(0);
       setColors(pickColors(r.brand.dominantColors));
       setTitle(r.brand.title || "");
@@ -1052,16 +1054,29 @@ export default function App() {
                     ))}
                   </div>
                   {isCombined && (
-                    <div className="mt-1.5">
-                      <label className="text-[10px] text-zinc-500 block mb-0.5">Size · {Math.round((scales[i] ?? 1) * 100)}%</label>
-                      <input
-                        type="range" min="0.6" max="1.5" step="0.05" value={scales[i] ?? 1}
-                        onChange={(e) => {
-                          const v = parseFloat(e.target.value);
-                          setScales((cur) => captures.map((_, idx) => (idx === i ? v : cur[idx] ?? 1)));
-                        }}
-                        className="w-full"
-                      />
+                    <div className="mt-1.5 space-y-1.5">
+                      <div>
+                        <label className="text-[10px] text-zinc-500 block mb-0.5">Size · {Math.round((scales[i] ?? 1) * 100)}%</label>
+                        <input
+                          type="range" min="0.6" max="1.5" step="0.05" value={scales[i] ?? 1}
+                          onChange={(e) => {
+                            const v = parseFloat(e.target.value);
+                            setScales((cur) => captures.map((_, idx) => (idx === i ? v : cur[idx] ?? 1)));
+                          }}
+                          className="w-full"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-zinc-500 block mb-0.5">Rotation · {rotations[i] ?? 0}°</label>
+                        <input
+                          type="range" min="-30" max="30" step="1" value={rotations[i] ?? 0}
+                          onChange={(e) => {
+                            const v = parseInt(e.target.value);
+                            setRotations((cur) => captures.map((_, idx) => (idx === i ? v : cur[idx] ?? 0)));
+                          }}
+                          className="w-full"
+                        />
+                      </div>
                     </div>
                   )}
                 </div>
