@@ -994,15 +994,20 @@ export default function App() {
               <div className="relative">
                 {/* Hidden full composite — the still-PNG / GIF / MP4 export source. */}
                 <div className="hidden"><canvas ref={canvasEl} /></div>
-                {/* Backdrop layer — in-flow, sets the responsive box every layer tracks. */}
-                <div className="relative z-0 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
+                {/* Backdrop layer — in-flow, sets the responsive box every layer tracks.
+                    aspect-ratio pins the CSS height so Fabric's large inline px height
+                    (set by setCSSDimensions on every render) doesn't overflow the box. */}
+                <div
+                  className="relative z-0 [&_.canvas-container]:!w-full [&_.canvas-container]:!h-full [&_canvas]:!w-full [&_canvas]:!h-full"
+                  style={{ aspectRatio: `${PLATFORMS[platform].width} / ${PLATFORMS[platform].height}` }}
+                >
                   <canvas ref={bgCanvasEl} />
                 </div>
                 {/* Live motion — animates bgMotion between the backdrop and the device.
                     `inset-0` matches the backdrop box; the loop only syncs its buffer. */}
                 <canvas ref={overlayEl} className="pointer-events-none absolute inset-0 z-10" style={{ borderRadius: 12 }} />
                 {/* Device + overlays (transparent bg) — on top, overlaps via CSS. */}
-                <div className="pointer-events-none absolute inset-0 z-20 [&_.canvas-container]:!w-full [&_canvas]:!w-full [&_canvas]:!h-auto">
+                <div className="pointer-events-none absolute inset-0 z-20 [&_.canvas-container]:!w-full [&_.canvas-container]:!h-full [&_canvas]:!w-full [&_canvas]:!h-full">
                   <canvas ref={fgCanvasEl} />
                 </div>
                 {status === "idle" && (
