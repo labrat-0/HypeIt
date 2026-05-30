@@ -91,8 +91,19 @@ export default function TestSandbox() {
   useEffect(() => {
     if (!bgStudio.current || !fgStudio.current) return;
     const screenshot = frame === "phone" ? mobileShot : desktopShot;
+    // ?grid=1&scales=1,0.7,1.3,1 exercises the combined-grid path + per-device sizing.
+    const gridN = parseInt(q.get("grid") ?? "0");
+    const gridScales = (q.get("scales") ?? "").split(",").map((s) => parseFloat(s));
+    const gridItems = gridN > 1
+      ? Array.from({ length: Math.min(4, gridN) }, (_, i) => ({
+          frame: (i % 2 ? "browser" : "phone") as FrameKind,
+          screenshot: i % 2 ? desktopShot : mobileShot,
+          scale: Number.isFinite(gridScales[i]) ? gridScales[i] : 1,
+        }))
+      : undefined;
     const opts: MockupOptions = {
-      screenshot, colors, platform, frame, background, zoom, rotation, tilt3d,
+      screenshot, colors, platform, frame: gridItems ? "browser" : frame, background, zoom, rotation, tilt3d,
+      gridItems,
       title: social ? undefined : "Ship faster with Acme", titlePos: "bottom", deviceShadow: 1,
       socialCard: social ? {
         network: "x", theme: cardTheme, name: "Acme", handle: "acmehq", verified: true,
