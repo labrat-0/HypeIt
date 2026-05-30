@@ -2,7 +2,7 @@
   "name": "@hypeit/api",
   "private": true,
   "type": "module",
-  "description": "Public API. Brokers captures to the scraper; stubs exports for Phase 2 billing.",
+  "description": "Public API. Brokers captures to the scraper and handles auth, billing, and export gating.",
   "scripts": {
     "start": "node src/server.mjs",
     "dev": "node --watch src/server.mjs"

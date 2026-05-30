@@ -9,7 +9,7 @@
     "preview": "vite preview --host --port 8080"
   },
   "dependencies": {
-    "fabric": "^6.7.0",
+    "fabric": "^7.4.0",
     "gifenc": "^1.0.3",
     "mp4-muxer": "^5.2.2",
     "react": "^18.3.1",

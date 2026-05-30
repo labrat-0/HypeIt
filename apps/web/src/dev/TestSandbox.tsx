@@ -5,8 +5,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Canvas } from "fabric";
-import { createStudio, renderMockup, drawMotionBackground, type MockupOptions, type BgStyle, type BgMotion, type FrameKind, type PlatformKey } from "./lib/mockup";
-import { PRESETS, type Preset } from "./lib/presets";
+import { createStudio, renderMockup, drawMotionBackground, type MockupOptions, type BgStyle, type BgMotion, type FrameKind, type PlatformKey } from "../lib/mockup";
+import { PRESETS, type Preset } from "../lib/presets";
 
 const BG_STYLES: BgStyle[] = ["gradient", "solid", "radial", "grid", "burst", "glass", "dots", "vignette", "neon", "mesh"];
 const MOTIONS: BgMotion[] = ["none", "aurora", "sparkle", "lightning", "sweep", "grain", "starfield", "confetti", "colorcycle", "neonwave", "colorrays", "dotdrift", "dotwave", "dotscan", "fireworks", "ripple"];

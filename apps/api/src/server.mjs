@@ -1,12 +1,12 @@
-// HypeIt public API. Phase 1: stateless broker between the web studio and the
-// scraper worker. No DB, no auth yet.
+// HypeIt public API: capture broker, auth/session handling, Dodo checkout, and
+// the server-side export gate.
 //
 //   POST /captures { url }        -> { id, status: "pending" }   (async; kicks scraper)
 //   GET  /captures/:id            -> { id, status, result? , error? }
-//   POST /exports { ... }         -> { ok: true } stub (Phase 2 = server-side credit gate)
+//   POST /exports { ... }         -> { plan: "pro" } or 401/402
 //   GET  /health                  -> { ok: true }
 //
-// Jobs live in-memory (single instance in Phase 1) and self-expire so the map
+// Capture jobs live in-memory (single machine) and self-expire so the map
 // can't grow unbounded.
 
 import express from "express";
@@ -20,8 +20,9 @@ import { billingEnabled, webhookEnabled, createCheckout, verifyWebhook, applySub
 
 const PORT = process.env.PORT || 3000;
 const SCRAPER_URL = process.env.SCRAPER_URL || "http://localhost:8080";
-// Comma-separated allow-list; "*" allows all. Localhost included for local dev.
-const WEB_ORIGIN = process.env.WEB_ORIGIN || "*";
+const IS_PROD = process.env.NODE_ENV === "production";
+// Comma-separated allow-list; "*" allows all for local dev only.
+const WEB_ORIGIN = process.env.WEB_ORIGIN || (IS_PROD ? "https://hypeit-web.fly.dev" : "*");
 const ORIGINS = WEB_ORIGIN === "*" ? "*" : WEB_ORIGIN.split(",").map((o) => o.trim());
 // Base URL for magic links — first concrete origin, or PUBLIC_WEB_URL override.
 const WEB_BASE = process.env.PUBLIC_WEB_URL || (ORIGINS !== "*" ? ORIGINS[0] : "http://localhost:5173");
@@ -32,7 +33,15 @@ const ALLOW_PRIVATE_CAPTURE = process.env.ALLOW_PRIVATE_CAPTURE === "true";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const app = express();
-app.use(cors({ origin: ORIGINS }));
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+app.use(securityHeaders);
+app.use(cors({
+  origin(origin, cb) {
+    if (!origin || ORIGINS === "*" || ORIGINS.includes(origin)) return cb(null, true);
+    cb(null, false);
+  },
+}));
 // Keep the raw body around so the Dodo webhook route can verify its signature
 // (Standard Webhooks signs the exact bytes, not the re-serialized JSON).
 app.use(express.json({ limit: "16kb", verify: (req, _res, buf) => { req.rawBody = buf; } }));
@@ -42,6 +51,36 @@ function requireDb(_req, res, next) {
   if (!dbEnabled) return res.status(503).json({ error: "auth not configured" });
   next();
 }
+
+function securityHeaders(_req, res, next) {
+  res.set({
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Cross-Origin-Resource-Policy": "same-site",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+  });
+  next();
+}
+
+function rateLimit({ windowMs, max }) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = req.ip || req.socket.remoteAddress || "unknown";
+    const cur = hits.get(key);
+    if (!cur || cur.reset <= now) {
+      hits.set(key, { count: 1, reset: now + windowMs });
+      return next();
+    }
+    cur.count++;
+    if (cur.count > max) return res.status(429).json({ error: "too many requests" });
+    next();
+  };
+}
+
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 });
+const captureLimiter = rateLimit({ windowMs: 60 * 1000, max: 30 });
 
 /** @type {Map<string, {status:string, result?:object, error?:string}>} */
 const jobs = new Map();
@@ -55,7 +94,7 @@ app.get("/health", (_req, res) => res.json({ ok: true, jobs: jobs.size, auth: db
 
 // Request a sign-in link. Always responds 202 (don't leak whether the email
 // exists). devLink is included only when DEV_AUTH is on (test mode, no email).
-app.post("/auth/request", requireDb, async (req, res) => {
+app.post("/auth/request", authLimiter, requireDb, async (req, res) => {
   const email = String(req.body?.email || "").trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "valid email required" });
   try {
@@ -70,7 +109,7 @@ app.post("/auth/request", requireDb, async (req, res) => {
 });
 
 // Exchange a magic token for a session token (returned once, stored client-side).
-app.post("/auth/verify", requireDb, async (req, res) => {
+app.post("/auth/verify", authLimiter, requireDb, async (req, res) => {
   const token = String(req.body?.token || "");
   if (!token) return res.status(400).json({ error: "token required" });
   try {
@@ -104,7 +143,7 @@ app.get("/me", requireDb, async (req, res) => {
 // ---- Billing (Dodo checkout + webhook) ----
 
 // Start an upgrade: create a Dodo checkout session for the signed-in user.
-app.post("/checkout", requireDb, async (req, res) => {
+app.post("/checkout", authLimiter, requireDb, async (req, res) => {
   if (!billingEnabled) return res.status(503).json({ error: "billing not configured" });
   try {
     const user = await sessionUser(req);
@@ -120,7 +159,7 @@ app.post("/checkout", requireDb, async (req, res) => {
 // Reconcile the signed-in user against Dodo by email and grant Pro if an active
 // subscription exists. Self-heals missed/raced webhooks and direct payment-link
 // purchases (which carry no metadata.user_id). Returns the resulting plan.
-app.post("/billing/sync", requireDb, async (req, res) => {
+app.post("/billing/sync", authLimiter, requireDb, async (req, res) => {
   if (!billingEnabled) return res.status(503).json({ error: "billing not configured" });
   try {
     const user = await sessionUser(req);
@@ -162,7 +201,7 @@ app.post("/webhooks/dodo", requireDb, async (req, res) => {
   }
 });
 
-app.post("/captures", async (req, res) => {
+app.post("/captures", captureLimiter, async (req, res) => {
   const { url } = req.body || {};
   if (!url || !/^https?:\/\//i.test(url)) {
     return res.status(400).json({ error: "url must be an http(s) URL" });
@@ -223,7 +262,7 @@ async function hostIsPublic(hostname) {
 
 // Image proxy: fetch a scraped favicon/logo server-side and return it as a
 // same-origin data URL so the client canvas isn't tainted (export stays valid).
-app.get("/favicon", async (req, res) => {
+app.get("/favicon", captureLimiter, async (req, res) => {
   const target = req.query.url;
   if (typeof target !== "string" || !/^https?:\/\//i.test(target)) {
     return res.status(400).json({ error: "url must be an http(s) URL" });

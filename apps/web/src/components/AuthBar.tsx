@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { requestMagic, logout, syncBilling, fetchMe, type Account } from "../lib/auth";
+import { requestMagic, logout, syncBilling, fetchMe, startCheckout, type Account } from "../lib/auth";
 
 // Compact header auth control. Signed out: a "Sign in" button that expands an
 // email field and requests a magic link. Signed in: email + plan chip + sign out.
-// (Phase 1 — no feature gating yet; the plan chip is informational.)
 export function AuthBar({ account, onChange }: { account: Account | null; onChange: (a: Account | null) => void }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -25,25 +24,37 @@ export function AuthBar({ account, onChange }: { account: Account | null; onChan
   }
 
   const [restoring, setRestoring] = useState(false);
+  const [upgrading, setUpgrading] = useState(false);
 
-  function upgrade() {
-    window.location.href = "/free-vs-pro.html";
+  async function upgrade() {
+    setError("");
+    setUpgrading(true);
+    try {
+      window.location.href = await startCheckout();
+    } catch (e) {
+      setError(String((e as Error).message || e));
+      setUpgrading(false);
+    }
   }
 
   async function restore() {
+    setError("");
     setRestoring(true);
-    const plan = await syncBilling();
-    if (plan === "pro") onChange(await fetchMe());
-    else alert("No active subscription found for your email. If you just paid, give it a minute and try again.");
-    setRestoring(false);
+    try {
+      const plan = await syncBilling();
+      if (plan === "pro") onChange(await fetchMe());
+      else setError("No active subscription found. If you just paid, give it a minute and try again.");
+    } finally {
+      setRestoring(false);
+    }
   }
 
   if (account) {
     return (
       <div className="flex items-center gap-1 sm:gap-2 text-[11px] sm:text-xs flex-wrap justify-end">
         {account.plan === "free" && (
-          <button onClick={upgrade} className="rounded bg-amber-400/90 px-1.5 sm:px-2 py-0.5 font-bold uppercase tracking-wide text-amber-950 transition hover:bg-amber-300 text-[10px] sm:text-xs whitespace-nowrap">
-            Upgrade
+          <button onClick={upgrade} disabled={upgrading} className="rounded bg-amber-400/90 px-1.5 sm:px-2 py-0.5 font-bold uppercase tracking-wide text-amber-950 transition hover:bg-amber-300 text-[10px] sm:text-xs whitespace-nowrap disabled:opacity-50">
+            {upgrading ? "..." : "Upgrade"}
           </button>
         )}
         {account.plan === "free" && (
@@ -58,6 +69,7 @@ export function AuthBar({ account, onChange }: { account: Account | null; onChan
         <button onClick={() => { logout(); onChange(null); }} className="rounded border border-zinc-800 px-1.5 sm:px-2 py-0.5 sm:py-1 text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100 text-[10px] sm:text-xs whitespace-nowrap">
           Sign out
         </button>
+        {error && <span className="basis-full text-right text-[10px] text-red-400">{error}</span>}
       </div>
     );
   }

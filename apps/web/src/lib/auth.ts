@@ -1,6 +1,5 @@
-// Client for the HypeIt auth API. Bearer-token sessions stored in localStorage
-// (web and api are different origins, so a token beats a cross-site cookie).
-// Phase 1: sign-in + plan readout only — no feature gating yet.
+// Client for the HypeIt auth API. Bearer-token sessions are stored in
+// localStorage because web and api are different origins.
 
 const API = import.meta.env.VITE_API_URL ?? "https://hypeit-api.fly.dev";
 const KEY = "hype_token";
@@ -69,6 +68,17 @@ export async function syncBilling(): Promise<"free" | "pro" | null> {
   } catch {
     return null;
   }
+}
+
+export async function startCheckout(): Promise<string> {
+  const t = getToken();
+  if (!t) throw new Error("Sign in before upgrading.");
+  const d = await body(await fetch(`${API}/checkout`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${t}` },
+  }));
+  if (typeof d.url !== "string") throw new Error("Checkout did not return a URL.");
+  return d.url;
 }
 
 export async function logout(): Promise<void> {

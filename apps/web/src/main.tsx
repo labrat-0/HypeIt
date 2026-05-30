@@ -12,7 +12,7 @@ const render = (Page: React.ComponentType) => root.render(<StrictMode><Page /></
 // /test is a DEV-only visual sandbox — dynamically imported so it's dead-code-
 // eliminated from the production bundle (import.meta.env.DEV is statically false).
 if (import.meta.env.DEV && path.startsWith("/test")) {
-  import("./TestSandbox.tsx").then((m) => render(m.default));
+  import("./dev/TestSandbox.tsx").then((m) => render(m.default));
 } else {
   render(path.startsWith("/studio") ? App : Landing);
 }
