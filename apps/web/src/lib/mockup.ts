@@ -74,7 +74,7 @@ export interface MockupOptions {
   titleFont?: TitleFont; // title font family (default "mono")
   titleColor?: string; // title fill color (default "#fafafa")
   screenshots?: string[]; // 2-4 shots → grid layout (overrides single `screenshot`)
-  gridItems?: { screenshot: string; frame: FrameKind; scale?: number }[]; // 2-4 framed shots for combined layouts (per-item scale)
+  gridItems?: { screenshot: string; frame: FrameKind; scale?: number; rotation?: number }[]; // 2-4 framed shots for combined layouts (per-item scale + rotation)
   hypeLayers?: HypeLayer[];
   watermark?: boolean; // free/signed-out: tile a diagonal "HypeIt" mark over the output
   credit?: boolean; // small "made with HypeIt" pill, bottom-right (default true; Pro can hide)
@@ -830,7 +830,7 @@ async function drawGrid(canvas: Canvas, shots: string[], W: number, H: number, z
 
 async function drawFramedGrid(
   canvas: Canvas,
-  items: { screenshot: string; frame: FrameKind; scale?: number }[],
+  items: { screenshot: string; frame: FrameKind; scale?: number; rotation?: number }[],
   W: number,
   H: number,
   zoom: number,
@@ -857,11 +857,11 @@ async function drawFramedGrid(
     const left = rowLeft + c * (cellW + gap);
     const top = topPad + r * (cellH + gap);
     const img = await loadImage(items[i].screenshot);
-    drawMiniFrame(canvas, img, items[i].frame, left, top, cellW, cellH, items[i].scale ?? 1);
+    drawMiniFrame(canvas, img, items[i].frame, left, top, cellW, cellH, items[i].scale ?? 1, items[i].rotation ?? 0);
   }
 }
 
-function drawMiniFrame(canvas: Canvas, img: FabricImage, frame: FrameKind, left: number, top: number, cellW: number, cellH: number, scale = 1) {
+function drawMiniFrame(canvas: Canvas, img: FabricImage, frame: FrameKind, left: number, top: number, cellW: number, cellH: number, scale = 1, rotation = 0) {
   // Per-device sizing: scale the device within its cell, anchored on the cell
   // centre so the grid layout stays put while each device grows/shrinks.
   const s = Math.max(0.5, Math.min(2, scale));
@@ -876,69 +876,60 @@ function drawMiniFrame(canvas: Canvas, img: FabricImage, frame: FrameKind, left:
   const ih = img.height ?? cellH;
   const kind = frame === "isolate" ? "browser" : frame;
   const inset = Math.round(Math.min(cellW, cellH) * 0.05);
-  const boxLeft = left + inset;
-  const boxTop = top + inset;
-  const boxW = cellW - inset * 2;
-  const boxH = cellH - inset * 2;
+  const boxLeft = left + inset, boxTop = top + inset;
+  const boxW = cellW - inset * 2, boxH = cellH - inset * 2;
 
   if (kind === "phone") {
-    const pad = 8;
-    const radius = 24;
+    const pad = 8, radius = 24;
     const screenH = boxH - pad * 2;
     const screenW = Math.min(boxW - pad * 2, Math.round(screenH * (iw / ih)));
-    const frameW = screenW + pad * 2;
-    const frameH = screenH + pad * 2;
-    const frameLeft = boxLeft + Math.round((boxW - frameW) / 2);
-    const frameTop = boxTop;
-    canvas.add(new Rect({
-      left: frameLeft, top: frameTop, width: frameW, height: frameH,
-      rx: radius, ry: radius, fill: BEZEL, selectable: false, evented: false, shadow: dropShadow(),
-    }));
-    const scale = screenW / iw;
-    const screenLeft = frameLeft + pad;
-    const screenTop = frameTop + pad;
-    img.set({
-      left: screenLeft, top: screenTop, scaleX: scale, scaleY: scale,
-      selectable: false, evented: false,
-      clipPath: new Rect({ left: screenLeft, top: screenTop, width: screenW, height: screenH, rx: radius - pad, ry: radius - pad, absolutePositioned: true }),
-    });
-    canvas.add(img);
+    const frameW = screenW + pad * 2, frameH = screenH + pad * 2;
+    const frameLeft = boxLeft + Math.round((boxW - frameW) / 2), frameTop = boxTop;
+    const screenLeft = frameLeft + pad, screenTop = frameTop + pad;
+    const sc = screenW / iw;
+    const bezel = new Rect({ left: frameLeft, top: frameTop, width: frameW, height: frameH, rx: radius, ry: radius, fill: BEZEL, selectable: false, evented: false, shadow: dropShadow() });
+    img.set({ left: screenLeft, top: screenTop, scaleX: sc, scaleY: sc, selectable: false, evented: false });
+    if (!rotation) {
+      img.set({ clipPath: new Rect({ left: screenLeft, top: screenTop, width: screenW, height: screenH, rx: radius - pad, ry: radius - pad, absolutePositioned: true }) });
+      canvas.add(bezel);
+      canvas.add(img);
+      return;
+    }
+    // Rotation: relative clip so it rotates with the image inside the group.
+    img.set({ clipPath: relClip(iw, ih, iw, screenH / sc, (radius - pad) / sc) });
+    const g = new Group([bezel, img] as never[], { selectable: false, evented: false });
+    g.rotate(rotation);
+    canvas.add(g);
     return;
   }
 
   const bar = kind === "browser" ? 24 : 0;
   const radius = kind === "tablet" ? 22 : 14;
   const pad = kind === "tablet" ? 10 : 0;
-  const outerW = boxW;
-  const outerH = boxH;
-  canvas.add(new Rect({
-    left: boxLeft, top: boxTop, width: outerW, height: outerH,
-    rx: radius, ry: radius, fill: kind === "tablet" ? BEZEL : "#18181b",
-    selectable: false, evented: false, shadow: dropShadow(),
-  }));
-  if (kind === "browser") {
-    ["#ff5f57", "#febc2e", "#28c840"].forEach((color, i) =>
-      canvas.add(new Circle({
-        left: boxLeft + 14 + i * 16, top: boxTop + bar / 2 - 4, radius: 4,
-        fill: color, selectable: false, evented: false,
-      }))
-    );
-  }
-  const screenLeft = boxLeft + pad;
-  const screenTop = boxTop + bar + pad;
-  const screenW = outerW - pad * 2;
-  const screenH = outerH - bar - pad * 2;
+  const body = new Rect({ left: boxLeft, top: boxTop, width: boxW, height: boxH, rx: radius, ry: radius, fill: kind === "tablet" ? BEZEL : "#18181b", selectable: false, evented: false, shadow: dropShadow() });
+  const dots = kind === "browser"
+    ? (["#ff5f57", "#febc2e", "#28c840"] as const).map((color, i) =>
+        new Circle({ left: boxLeft + 14 + i * 16, top: boxTop + bar / 2 - 4, radius: 4, fill: color, selectable: false, evented: false })
+      )
+    : [];
+  const screenLeft = boxLeft + pad, screenTop = boxTop + bar + pad;
+  const screenW = boxW - pad * 2, screenH = boxH - bar - pad * 2;
   const cover = Math.max(screenW / iw, screenH / ih);
-  img.set({
-    left: screenLeft + (screenW - iw * cover) / 2,
-    top: screenTop,
-    scaleX: cover,
-    scaleY: cover,
-    selectable: false,
-    evented: false,
-    clipPath: new Rect({ left: screenLeft, top: screenTop, width: screenW, height: screenH, rx: Math.max(8, radius - pad), ry: Math.max(8, radius - pad), absolutePositioned: true }),
-  });
-  canvas.add(img);
+  img.set({ left: screenLeft + (screenW - iw * cover) / 2, top: screenTop, scaleX: cover, scaleY: cover, selectable: false, evented: false });
+
+  if (!rotation) {
+    img.set({ clipPath: new Rect({ left: screenLeft, top: screenTop, width: screenW, height: screenH, rx: Math.max(8, radius - pad), ry: Math.max(8, radius - pad), absolutePositioned: true }) });
+    canvas.add(body);
+    dots.forEach(d => canvas.add(d));
+    canvas.add(img);
+    return;
+  }
+  // Rotation: relative clip — positioned in image natural-coordinate space so it
+  // rotates with the image when the group is rotated.
+  img.set({ clipPath: new Rect({ left: -screenW / (2 * cover), top: -ih / 2, width: screenW / cover, height: screenH / cover, rx: Math.max(8, radius - pad) / cover, ry: Math.max(8, radius - pad) / cover }) });
+  const g = new Group([body, ...dots, img] as never[], { selectable: false, evented: false });
+  g.rotate(rotation);
+  canvas.add(g);
 }
 
 // Isolator: blurred+darkened full screenshot behind a crisp, framed crop of the
