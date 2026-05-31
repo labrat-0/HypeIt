@@ -55,5 +55,5 @@ export const SHARE_ICONS = {
 };
 
 export function publicSiteUrl() {
-  return import.meta.env.VITE_PUBLIC_WEB_URL || window.location.origin;
+  return import.meta.env.VITE_PUBLIC_WEB_URL || "https://hypeit.ratlabs.tech";
 }

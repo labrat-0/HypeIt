@@ -63,8 +63,8 @@ export function ShareBar({ canvas, title, host }: { canvas: Canvas | null; title
     setTimeout(() => setNote(""), 4000);
   }
 
-  const x = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(site)}`;
-  const reddit = `https://www.reddit.com/submit?url=${encodeURIComponent(site)}&title=${encodeURIComponent(title || "Made with HypeIt")}`;
+  const x = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`;
+  const reddit = `https://www.reddit.com/submit?selftext=true&title=${encodeURIComponent(text)}`;
   const fb = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(site)}`;
 
   const btn =
