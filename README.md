@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".github/assets/hypeit-banner.gif" alt="HypeIt" width="100%"/>
+</p>
+
 # HypeIt
 
 > Don't just ship it. HypeIt.
