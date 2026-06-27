@@ -1,0 +1,41 @@
+# HypeIt — full local stack. `docker compose up --build` then open the web port
+# (default http://localhost:5173). The browser hits the api on the host; the api
+# reaches the scraper over the private compose network (scraper has no published
+# port).
+#
+# Ports are configurable via a root .env file (copy .env.example). Because the
+# web bundle bakes the API url at BUILD time, re-run with --build after changing
+# API_PORT so the new url is compiled in.
+services:
+  scraper:
+    build: ./apps/scraper
+    # No published port — only the api talks to it, over the compose network.
+    expose:
+      - "8080"
+    restart: unless-stopped
+
+  api:
+    build: ./apps/api
+    environment:
+      PORT: "3000"
+      SCRAPER_URL: "http://scraper:8080"
+      WEB_ORIGIN: "*"        # local: allow any origin (override to lock down)
+    ports:
+      - "${API_PORT:-3000}:3000"
+    depends_on:
+      - scraper
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+      args:
+        # Baked into the browser bundle, so it must be reachable from the host
+        # and must match API_PORT. Rebuild (--build) after changing it.
+        VITE_API_URL: "http://localhost:${API_PORT:-3000}"
+        VITE_PUBLIC_WEB_URL: "http://localhost:${WEB_PORT:-5173}"
+    ports:
+      - "${WEB_PORT:-5173}:8080"   # nginx serves on 8080 inside the container
+    depends_on:
+      - api
+    restart: unless-stopped

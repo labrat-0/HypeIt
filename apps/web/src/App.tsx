@@ -8,9 +8,7 @@ import { SelectionOverlay } from "./components/SelectionOverlay";
 import { CaptureLoader } from "./components/CaptureLoader";
 import { ShareBar } from "./components/ShareBar";
 import { LooksCarousel, type LookItem } from "./components/LooksCarousel";
-import { AuthBar } from "./components/AuthBar";
-import { fetchMe, verifyMagic, syncBilling, type Account } from "./lib/auth";
-import { canUse, isPro, setPlan, type ProFeature } from "./lib/plan";
+import { canUse, isPro, type ProFeature } from "./lib/plan";
 import { SOCIAL_LOGOS } from "./lib/social";
 
 type Status = "idle" | "capturing" | "ready" | "error";
@@ -242,7 +240,6 @@ export default function App() {
   const [bgMotion, setBgMotion] = useState<BgMotion>("none");
   const [bgMotionIntensity, setBgMotionIntensity] = useState(0.6);
   const [activeLook, setActiveLook] = useState<string | null>(null);
-  const [account, setAccount] = useState<Account | null>(null);
   const [exportingGif, setExportingGif] = useState(false);
   const [exportingMp4, setExportingMp4] = useState(false);
   const [proNote, setProNote] = useState("");
@@ -525,50 +522,6 @@ export default function App() {
     };
   }, []);
 
-  // Auth on load: consume a magic-link ?token (then clean the URL), otherwise
-  // resolve any stored session. Failures fall back to signed-out (no throw).
-  useEffect(() => {
-    // If signed in but free, reconcile against Dodo by email once — self-heals
-    // paid users the webhook missed (direct payment-link buys carry no user_id).
-    const healIfFree = async (a: Account | null) => {
-      if (a && a.plan !== "pro") {
-        const plan = await syncBilling();
-        if (plan === "pro") return await fetchMe();
-      }
-      return a;
-    };
-
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get("token");
-    if (token) {
-      // verifyMagic returns plan "free"; refresh from /me for the true plan
-      // (a returning Pro user must not be shown free until reload).
-      verifyMagic(token)
-        .then(() => fetchMe())
-        .then(healIfFree)
-        .then(setAccount)
-        .catch(() => {})
-        .finally(() => window.history.replaceState({}, "", "/studio"));
-    } else if (params.get("upgraded")) {
-      // Returned from checkout. Reconcile against Dodo a few times until the
-      // plan flips to pro (webhook may be async/missed; sync is the backstop).
-      window.history.replaceState({}, "", "/studio");
-      let tries = 0;
-      const poll = async () => {
-        const plan = await syncBilling();
-        const a = await fetchMe();
-        setAccount(a);
-        if (plan !== "pro" && a?.plan !== "pro" && ++tries < 5) setTimeout(poll, 2000);
-      };
-      poll().catch(() => {});
-    } else {
-      fetchMe().then(healIfFree).then(setAccount).catch(() => {});
-    }
-  }, []);
-
-  // Keep the feature gates in sync with the signed-in plan (signed-out = free).
-  useEffect(() => { setPlan(account?.plan); }, [account]);
-
   function flashPro(msg: string) {
     setProNote(msg);
     setTimeout(() => setProNote(""), 4000);
@@ -598,7 +551,7 @@ export default function App() {
     const common = {
       colors, title: hasHeadline ? "" : title, logo, logoPos, titleShadow, platform, crop,
       background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers,
-      watermark: account?.plan !== "pro", // free + signed-out get the tiled mark
+      watermark: false, // fully open self-hosted build — never watermark
       credit, // "made with HypeIt" tag — on by default; Pro can hide
       proPreview, // free user previewing a Pro look → PRO badge
     };
@@ -650,7 +603,7 @@ export default function App() {
       if (paintTimer.current) clearTimeout(paintTimer.current);
       paintTimer.current = setTimeout(() => paint(opts), 80);
     }
-  }, [status, captures, frames, scales, rotations, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, account?.plan, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview]);
+  }, [status, captures, frames, scales, rotations, activeSlide, isCombined, colors, title, logo, logoPos, titleShadow, platform, crop, background, bgImage, deviceShadow, zoom, rotation, tilt3d, titlePos, titleFont, titleColor, titleOffset, hypeLayers, socialMode, cardTheme, cardName, cardHandle, cardBody, cardVerified, cardEmbed, siteLogo, credit, proPreview]);
 
   // Live background-motion preview: animate the motion onto the middle overlay
   // canvas, reusing the exact draw fn the GIF export uses so they match. The
@@ -839,7 +792,6 @@ export default function App() {
             Hype<span className="text-zinc-500">It</span>
           </button>
           <div className="flex items-center gap-2 justify-between lg:justify-end">
-            <AuthBar account={account} onChange={setAccount} />
             <button onClick={refreshStudio} className="rounded-md border border-zinc-800 px-2.5 py-1 text-xs font-semibold text-zinc-400 transition hover:border-zinc-600 hover:text-zinc-100">
               Refresh
             </button>
@@ -1016,9 +968,9 @@ export default function App() {
           Hype<span className="text-zinc-300">It</span> — don't just ship it.
         </p>
         <p>
-          Presented by{" "}
-          <a href="https://ratlabs.tech" target="_blank" rel="noopener noreferrer" className="text-zinc-400 hover:text-zinc-200 underline">
-            ratlabs
+          Open source · MIT ·{" "}
+          <a href="https://github.com/labrat-0/HypeIt" target="_blank" rel="noopener noreferrer" className="text-zinc-400 hover:text-zinc-200 underline">
+            GitHub
           </a>
         </p>
       </footer>

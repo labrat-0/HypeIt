@@ -4,10 +4,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-# API base baked at build time (Vite inlines VITE_*). Override per-deploy with
-# --build-arg VITE_API_URL=...
-ARG VITE_API_URL=https://hypeit-api.fly.dev
-ARG VITE_PUBLIC_WEB_URL=https://hypeit.ratlabs.tech
+# API base baked at build time (Vite inlines VITE_*). Override with
+# --build-arg VITE_API_URL=... (docker-compose passes the local API url).
+ARG VITE_API_URL=http://localhost:3000
+ARG VITE_PUBLIC_WEB_URL=http://localhost:5173
 ENV VITE_API_URL=$VITE_API_URL
 ENV VITE_PUBLIC_WEB_URL=$VITE_PUBLIC_WEB_URL
 RUN npm run build

@@ -2,14 +2,13 @@
   "name": "@hypeit/api",
   "private": true,
   "type": "module",
-  "description": "Public API. Brokers captures to the scraper and handles auth, billing, and export gating.",
+  "description": "Local API. Brokers public-URL captures to the scraper for the studio.",
   "scripts": {
     "start": "node src/server.mjs",
     "dev": "node --watch src/server.mjs"
   },
   "dependencies": {
     "cors": "^2.8.5",
-    "express": "^4.21.2",
-    "pg": "^8.13.1"
+    "express": "^4.21.2"
   }
 }

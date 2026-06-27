@@ -1,6 +1,6 @@
 // Thin client for the HypeIt API. POST a URL, poll the job, get brand + shots.
 
-const API = import.meta.env.VITE_API_URL ?? "https://hypeit-api.fly.dev";
+const API = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 
 export interface BrandData {
   title: string;
@@ -103,27 +103,15 @@ export async function fetchFavicon(url: string): Promise<string | null> {
   }
 }
 
-import { getToken } from "./auth";
-
 export type ExportClaim = { plan: "free" | "pro"; remaining: number | null };
-/** Reason an export was refused: "auth" = sign in required, "limit" = free cap hit. */
+/** Kept for call-site compatibility; exports are never refused now. */
 export class ExportDenied extends Error {
   constructor(public reason: "auth" | "limit", message: string) {
     super(message);
   }
 }
 
-/** Claim one export against the server gate. Resolves with the plan + remaining
- * daily exports, or throws ExportDenied (sign in / over limit). */
+/** Exporting is fully unlocked when self-hosted — no server gate, no sign-in. */
 export async function claimExport(): Promise<ExportClaim> {
-  const token = getToken();
-  const res = await fetch(`${API}/exports`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: "{}",
-  });
-  if (res.status === 401) throw new ExportDenied("auth", "Sign in to export.");
-  if (res.status === 402) throw new ExportDenied("limit", "Exporting is a Pro feature — upgrade to download.");
-  const body = await json(res);
-  return { plan: body.plan, remaining: body.remaining ?? null };
+  return { plan: "pro", remaining: null };
 }

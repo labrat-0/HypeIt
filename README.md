@@ -2,82 +2,92 @@
 
 > Don't just ship it. HypeIt.
 
-Paste a public URL → get a platform-ready device mockup for social. Capture +
-brand-scrape run server-side; all image compositing and export happen
-client-side (zero image persistence on our servers).
+Paste a public URL → get a platform-ready device mockup for social. The capture +
+brand-scrape run in a local worker; all image compositing and export happen in
+your browser. Nothing is uploaded or stored.
 
-**PWA-only.** No browser extension — the product is the installable web app
-(tested + working on mobile). Public-URL capture is the whole game.
+Runs entirely on your own machine — **no account, no payment, no telemetry.**
+Every feature is unlocked.
 
-## Live
+## What it does
 
-Public-URL capture → device/browser/isolate mockup, composed per platform
-(Twitter 16:9, Product Hunt 2:1, Instagram 1:1) → local PNG download.
-Logo auto-fills from the site's favicon. Auth, Pro gating, and billing sync run
-through the API; screenshots are still composed and exported in-browser.
+Public-URL capture → device / browser / isolate mockup, composed per platform
+(Twitter 16:9, Product Hunt 2:1, Instagram 1:1) → local PNG (and GIF/MP4) export.
+Logo auto-fills from the site's favicon. Capture happens server-side (a headless
+browser can screenshot a URL; your browser can't reach cross-origin sites), then
+compositing and export run client-side in the studio.
 
-## Architecture (Fly.io)
+## Architecture
 
-| App | Role | Exposure |
-|-----|------|----------|
-| `hypeit-web` | Static React/Vite + Fabric.js studio (nginx) | public |
-| `hypeit-api` | Express broker: `/captures`, auth, checkout, export gate | public |
-| `hypeit-scraper` | Puppeteer capture worker, concurrency=1 | **private (flycast only)** |
+Three small apps in `apps/`:
 
-All three scale-to-zero. `web` and `api` are public; `scraper` is reachable
-only by `api` over Fly's private network (`hypeit-scraper.flycast`) — it has no
-public IP, to prevent open-capture/SSRF abuse.
+| App | Role |
+|-----|------|
+| `web` | Static React/Vite + Fabric.js studio (served by nginx) |
+| `api` | Express broker: `POST /captures`, polls jobs, proxies favicons |
+| `scraper` | Puppeteer capture worker — URL → screenshot buffers + brand data |
 
 ```
-browser ──> hypeit-web ──fetch──> hypeit-api ──flycast──> hypeit-scraper
-                                       │
-                                  in-mem job store (single machine)
+browser ──> web ──fetch──> api ──> scraper (headless Chrome)
+                            │
+                       in-mem job store
 ```
 
-## Local dev
+The `scraper` is only reachable by the `api` over the internal network.
+
+## Run it (Docker — easiest)
+
+Needs Docker. One command brings up all three apps (Chrome included):
 
 ```bash
-# scraper (needs Chrome via puppeteer cache)
+git clone https://github.com/labrat-0/HypeIt
+cd HypeIt
+docker compose up --build
+```
+
+Then open **http://localhost:5173**. That's it.
+
+### Changing ports
+
+Ports are set in a root `.env` file — copy the example and edit:
+
+```bash
+cp .env.example .env
+# .env
+# WEB_PORT=8000   # studio served here
+# API_PORT=4000   # api the browser calls
+docker compose up --build
+```
+
+`WEB_PORT` is the address you open. `API_PORT` is baked into the web bundle at
+build time, so re-run with `--build` after changing it (the command above already
+does). The `scraper` has no host port — it's internal to the compose network.
+
+## Run it (manual, no Docker)
+
+Needs Node 22+ and a local Chrome via Puppeteer. Three terminals:
+
+```bash
+# 1. scraper (downloads Chrome on first install)
 cd apps/scraper && npm i && npm run dev          # :8080
 
-# api (point at local scraper)
+# 2. api → points at the scraper
 cd apps/api && npm i && SCRAPER_URL=http://localhost:8080 npm run dev   # :3000
 
-# web (point at local or prod api)
+# 3. web → points at the api
 cd apps/web && npm i && echo 'VITE_API_URL=http://localhost:3000' > .env && npm run dev  # :5173
 ```
 
-## Deploy
+Open http://localhost:5173.
 
-Each app deploys independently (config lives in `apps/*/fly.toml`):
+## Notes & limits
 
-```bash
-cd apps/scraper && fly deploy --remote-only
-cd apps/api     && fly deploy --remote-only
-cd apps/web     && fly deploy --remote-only   # bake API url: --build-arg VITE_API_URL=...
-```
+- Sites with aggressive bot-walls (Cloudflare/Akamai on big SaaS) can block
+  headless capture. Your own deployed sites generally work.
+- By default the api only captures publicly-reachable URLs (an SSRF guard).
+  To capture private/LAN hosts, set `ALLOW_PRIVATE_CAPTURE=true` on the api.
+- `spike/` is throwaway capture/driver experiments — not part of the app.
 
-One-time setup notes (already applied to the live apps):
-- Scraper made private: `fly ips release <public-ips>` + `fly ips allocate-v6 --private`.
-- Scraper `force_https = false` (private flycast carries no public TLS cert).
-- `api` and `scraper` scaled to 1 machine (`fly scale count 1`) — the api job
-  store is in-memory, so multiple machines would split-brain.
-- CORS: `fly secrets set WEB_ORIGIN=https://hypeit-web.fly.dev -a hypeit-api`.
+## License
 
-## Known limits
-
-- Sites with aggressive bot-walls (Cloudflare/Akamai on big SaaS) block headless
-  capture from datacenter IPs. The target audience captures their own deployed
-  sites, which generally work. Residential-proxy fallback is a later concern.
-- Mockup frames: straight-on phone / browser-window / region-isolate. "3D"
-  perspective framing is later polish.
-
-## Roadmap
-
-- ~~Multi-platform output (Twitter 16:9, PH 2:1, IG 1:1, composed per platform).~~ ✅
-- ~~Frames: phone / browser / region isolator + favicon logo auto-fill.~~ ✅
-- Polish — more device skins, smaller bundles, deeper visual regression tests.
-
-**No browser extension** — PWA-only by design.
-
-`spike/` is throwaway capture/driver experiments — not part of the app.
+[MIT](./LICENSE) — use it, fork it, ship it.

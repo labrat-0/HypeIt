@@ -1,7 +1,6 @@
-// Paywall feature gates. The current plan is set from the signed-in account
-// (App calls setPlan on auth change); signed-out defaults to free. Export volume
-// is enforced server-side (POST /exports); these gates lock Pro-only features in
-// the UI. Client locks are bypassable — the server export gate is the real one.
+// Feature catalog. HypeIt is fully open when self-hosted — there is no paywall,
+// so every feature is always usable. The map below is kept only for the labels
+// the UI still references; the gate helpers are unconditionally unlocked.
 
 export const PRO_FEATURES = {
   multiUrl: "Compose up to 4 pages in one mockup",
@@ -16,12 +15,8 @@ export const PRO_FEATURES = {
 
 export type ProFeature = keyof typeof PRO_FEATURES;
 
-let currentPlan: "free" | "pro" = "free";
+// All features unlocked — kept as functions so existing call sites are unchanged.
+export const isPro = (): boolean => true;
 
-export const setPlan = (plan: "free" | "pro" | undefined) => {
-  currentPlan = plan === "pro" ? "pro" : "free";
-};
-export const isPro = (): boolean => currentPlan === "pro";
-
-/** Whether a Pro-tagged feature is usable in the current plan. */
-export const canUse = (_f: ProFeature): boolean => currentPlan === "pro";
+/** Whether a feature is usable. Always true now that everything is open. */
+export const canUse = (_f: ProFeature): boolean => true;

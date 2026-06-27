@@ -148,9 +148,9 @@ export default function Landing() {
             <span>built solo · no tracking · runs in your browser</span>
           </div>
           <div className="text-center text-zinc-700">
-            Presented by{" "}
-            <a href="https://ratlabs.tech" target="_blank" rel="noopener noreferrer" className="text-zinc-600 hover:text-zinc-400 underline">
-              ratlabs
+            Open source · MIT ·{" "}
+            <a href="https://github.com/labrat-0/HypeIt" target="_blank" rel="noopener noreferrer" className="text-zinc-600 hover:text-zinc-400 underline">
+              GitHub
             </a>
           </div>
         </footer>
