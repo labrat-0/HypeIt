@@ -7,10 +7,14 @@ ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
     NODE_ENV=production \
     PORT=8080
 
+# The base image's default user is pptruser, but /app is root-owned, so install
+# as root then hand the tree back to pptruser for the (non-root) Chrome runtime.
+USER root
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
-COPY src ./src
+RUN npm ci --omit=dev && chown -R pptruser:pptruser /app
+COPY --chown=pptruser:pptruser src ./src
+USER pptruser
 
 EXPOSE 8080
 CMD ["node", "src/server.mjs"]
