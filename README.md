@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://ratlabs.tech"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/ratlabs-banner.svg?v=202611290837" alt="RatLabs · HypeIt" width="100%"></a>
+<a href="https://ratlabs.tech"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/ratlabs-banner.svg?v=202611290858" alt="RatLabs · HypeIt" width="100%"></a>
 
 ![typescript](https://img.shields.io/badge/typescript-react-24283b?style=for-the-badge&labelColor=1a1b26&color=24283b&logo=typescript&logoColor=7aa2f7)
 ![marketing](https://img.shields.io/badge/marketing-multi--platform-24283b?style=for-the-badge&labelColor=1a1b26&color=24283b)
@@ -111,7 +111,7 @@ Open http://localhost:5173.
 
 <div align="center">
 
-<a href="https://github.com/labrat-0"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/ratlabs-footer.svg?v=202611290837" alt="Be like the headland the waves keep breaking against; it stands firm. Marcus Aurelius" width="100%"></a>
+<a href="https://github.com/labrat-0"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/ratlabs-footer.svg?v=202611290858" alt="Be like the headland the waves keep breaking against; it stands firm. Marcus Aurelius" width="100%"></a>
 
 <sub>Built by <a href="https://github.com/labrat-0">Mick Donahue</a> at <a href="https://ratlabs.tech">RatLabs</a> · <a href="https://mickdonahue.io">write-ups</a></sub>
 
