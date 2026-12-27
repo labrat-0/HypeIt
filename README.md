@@ -1,21 +1,30 @@
 <div align="center">
 
-<a href="https://ratlabs.tech"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/ratlabs-banner.svg?v=202611290858" alt="RatLabs · HypeIt" width="100%"></a>
+<a href="https://github.com/labrat-0/HypeIt"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/hero.svg?v=202612271" alt="HypeIt: Don't just ship it. HypeIt." width="100%"></a>
 
-![typescript](https://img.shields.io/badge/typescript-react-24283b?style=for-the-badge&labelColor=1a1b26&color=24283b&logo=typescript&logoColor=7aa2f7)
-![marketing](https://img.shields.io/badge/marketing-multi--platform-24283b?style=for-the-badge&labelColor=1a1b26&color=24283b)
-![license](https://img.shields.io/badge/license-MIT-24283b?style=for-the-badge&labelColor=1a1b26&color=24283b)
-[![ratlabs](https://img.shields.io/badge/ratlabs-lab-24283b?style=for-the-badge&labelColor=1a1b26&color=24283b)](https://ratlabs.tech)
+![typescript](https://img.shields.io/badge/typescript-react-2f3744?style=for-the-badge&labelColor=0c0f14&color=2f3744&logo=typescript&logoColor=edf3fb)
+![marketing](https://img.shields.io/badge/marketing-multi--platform-2f3744?style=for-the-badge&labelColor=0c0f14&color=2f3744)
+![license](https://img.shields.io/badge/license-MIT-2f3744?style=for-the-badge&labelColor=0c0f14&color=2f3744)
+[![ratlabs](https://img.shields.io/badge/ratlabs-lab-2f3744?style=for-the-badge&labelColor=0c0f14&color=2f3744)](https://ratlabs.tech)
 
 </div>
+
+<h1 align="center">HypeIt</h1>
+
+<p align="center"><b>Paste a public URL and get a platform-ready device mockup.</b></p>
+
+<p align="center">
+<a href="#what-it-does"><b>What it does</b></a> ·
+<a href="#architecture"><b>Architecture</b></a> ·
+<a href="#run-it-docker-easiest"><b>Run it</b></a> ·
+<a href="#notes--limits"><b>Limits</b></a>
+</p>
+
+---
 
 <p align="center">
   <img src=".github/assets/hypeit-banner.gif" alt="HypeIt" width="100%"/>
 </p>
-
-# HypeIt
-
-> Don't just ship it. HypeIt.
 
 Paste a public URL → get a platform-ready device mockup for social. The capture +
 brand-scrape run in a local worker; all image compositing and export happen in
@@ -111,7 +120,7 @@ Open http://localhost:5173.
 
 <div align="center">
 
-<a href="https://github.com/labrat-0"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/ratlabs-footer.svg?v=202611290858" alt="Be like the headland the waves keep breaking against; it stands firm. Marcus Aurelius" width="100%"></a>
+<a href="https://github.com/labrat-0"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/ratlabs-footer.svg?v=202612271" alt="Be like the headland the waves keep breaking against; it stands firm. Marcus Aurelius" width="100%"></a>
 
 <sub>Built by <a href="https://github.com/labrat-0">Mick Donahue</a> at <a href="https://ratlabs.tech">RatLabs</a> · <a href="https://mickdonahue.io">write-ups</a></sub>
 
