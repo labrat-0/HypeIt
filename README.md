@@ -1,8 +1,8 @@
 <div align="center">
 
-<a href="https://github.com/labrat-0/HypeIt"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/hero.svg?v=202612271" alt="HypeIt: Don't just ship it. HypeIt." width="100%"></a>
+<a href="https://github.com/labrat-0/HypeIt"><img src="https://cdn.jsdelivr.net/gh/labrat-0/HypeIt@9b8ab3a3ca13cc53736c1e83dc73cb6c69bdcef4/.github/hero.svg" alt="HypeIt: Don't just ship it. HypeIt." width="100%"></a>
 
-<a href="https://ratlabs.tech"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/badges.svg?v=1" alt="typescript: react, marketing: multi-platform, license: MIT, ratlabs: lab" width="699"></a>
+<a href="https://ratlabs.tech"><img src="https://cdn.jsdelivr.net/gh/labrat-0/HypeIt@9b8ab3a3ca13cc53736c1e83dc73cb6c69bdcef4/.github/badges.svg" alt="typescript: react, marketing: multi-platform, license: MIT, ratlabs: lab" width="699"></a>
 
 </div>
 
@@ -117,7 +117,7 @@ Open http://localhost:5173.
 
 <div align="center">
 
-<a href="https://github.com/labrat-0"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/ratlabs-footer.svg?v=202612271" alt="Be like the headland the waves keep breaking against; it stands firm. Marcus Aurelius" width="100%"></a>
+<a href="https://github.com/labrat-0"><img src="https://cdn.jsdelivr.net/gh/labrat-0/HypeIt@9b8ab3a3ca13cc53736c1e83dc73cb6c69bdcef4/.github/ratlabs-footer.svg" alt="Be like the headland the waves keep breaking against; it stands firm. Marcus Aurelius" width="100%"></a>
 
 <sub>Built by <a href="https://github.com/labrat-0">Mick Donahue</a> at <a href="https://ratlabs.tech">RatLabs</a> · <a href="https://mickdonahue.io">write-ups</a></sub>
 
