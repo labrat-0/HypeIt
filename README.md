@@ -2,10 +2,7 @@
 
 <a href="https://github.com/labrat-0/HypeIt"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/hero.svg?v=202612271" alt="HypeIt: Don't just ship it. HypeIt." width="100%"></a>
 
-![typescript](https://img.shields.io/badge/typescript-react-2f3744?style=for-the-badge&labelColor=0c0f14&color=2f3744&logo=typescript&logoColor=edf3fb)
-![marketing](https://img.shields.io/badge/marketing-multi--platform-2f3744?style=for-the-badge&labelColor=0c0f14&color=2f3744)
-![license](https://img.shields.io/badge/license-MIT-2f3744?style=for-the-badge&labelColor=0c0f14&color=2f3744)
-[![ratlabs](https://img.shields.io/badge/ratlabs-lab-2f3744?style=for-the-badge&labelColor=0c0f14&color=2f3744)](https://ratlabs.tech)
+<a href="https://ratlabs.tech"><img src="https://raw.githubusercontent.com/labrat-0/HypeIt/main/.github/badges.svg?v=1" alt="typescript: react, marketing: multi-platform, license: MIT, ratlabs: lab" width="699"></a>
 
 </div>
 
